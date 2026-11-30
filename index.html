@@ -160,6 +160,7 @@
       const core=[...doc.querySelectorAll('script[src]')].find((script)=>/assets\/js\/core\.js/i.test(script.getAttribute('src')||''));
       if(core){const seed=doc.createElement('script');seed.textContent=`window.__PLEDGE_APP_VERSION__=${JSON.stringify(LABEL)};`;core.before(seed)}
       const appInit=[...doc.querySelectorAll('script[src]')].find((script)=>/assets\/js\/app-init\.js/i.test(script.getAttribute('src')||''));
+      if(appInit){const src=appInit.getAttribute('src');appInit.setAttribute('src',src+(src.includes('?')?'&':'?')+'homeVersionReporting=20261130');}
       const controller=doc.createElement('script');controller.defer=true;controller.src=`assets/js/library-split-default.js?v=${VERSION}`;
       const workspaceFix=doc.createElement('script');workspaceFix.defer=true;workspaceFix.src=`assets/js/library-detail-workspace-fix.js?v=${VERSION}`;
       const timingFast=doc.createElement('script');timingFast.defer=true;timingFast.src=`assets/js/detail-timing-fast.js?v=${VERSION}`;

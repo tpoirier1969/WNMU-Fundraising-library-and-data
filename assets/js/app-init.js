@@ -212,6 +212,11 @@
   }
 
   async function init() {
+    // Report the actual booted build, not the newest manifest, to the shared Home origin.
+    try {
+      const loadedVersion = getBootLocalVersion();
+      if (loadedVersion) localStorage.setItem('wnmuAppRunningVersion:pledge_library', JSON.stringify({ version: 'v' + loadedVersion, openedAt: new Date().toISOString() }));
+    } catch (_) {}
     App.auth.setRoleUi();
     App.workspaceUi?.setWorkspace(state.activeWorkspace);
     App.schedulingUi?.renderAll();
