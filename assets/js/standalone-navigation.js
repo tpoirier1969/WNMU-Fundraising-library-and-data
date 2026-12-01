@@ -13,6 +13,7 @@
   );
 
   const core = [
+    ['wnmu-home', 'WNMU HOME', 'https://tpoirier1969.github.io/WNMU-Home/'],
     ['library', 'Program Library', './?workspace=library'],
     ['scheduling', 'Pledge Scheduling', './?workspace=scheduling'],
     ['imports', 'Import Pledge Report', './?workspace=imports'],
