@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Premium Analytics · WNMU-TV PBS</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
-  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.293">
+  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.298">
   <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.295">
   <link rel="stylesheet" href="assets/analytics-shared.css?v=0.22.295">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
@@ -13,14 +13,14 @@
   <script defer src="config.js"></script>
   <script defer src="assets/js/standalone-navigation.js?v=0.22.295"></script>
   <script defer src="assets/js/one-sheet-analysis.js?v=0.22.194"></script>
-  <script defer src="assets/js/premium-analysis.js?v=0.22.293"></script>
+  <script defer src="assets/js/premium-analysis.js?v=0.22.298"></script>
   <script defer src="assets/js/premium-historical-evidence.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-data.js?v=0.22.292"></script>
   <script defer src="assets/js/premium-evidence-ui.js?v=0.22.194"></script>
-  <script defer src="assets/js/premium-chart-analysis.js?v=0.22.297"></script>
-  <script defer src="assets/js/premium-charts.js?v=0.22.291"></script>
-  <script defer src="assets/js/premium-analytics.js?v=0.22.293"></script>
-  <script defer src="assets/js/premium-visuals.js?v=0.22.293"></script>
+  <script defer src="assets/js/premium-chart-analysis.js?v=0.22.298"></script>
+  <script defer src="assets/js/premium-charts.js?v=0.22.298"></script>
+  <script defer src="assets/js/premium-analytics.js?v=0.22.298"></script>
+  <script defer src="assets/js/premium-visuals.js?v=0.22.298"></script>
   <script defer src="assets/js/premium-impact-ui.js?v=0.22.194"></script>
   <style>
     .premium-view-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -70,11 +70,11 @@
             <div class="premium-chart-card-head"><div><h3>Share of premium pledges by brand / source</h3><p>A pie is useful here because these buckets are mutually exclusive.</p></div></div>
             <div id="premium-brand-pie-chart"></div>
           </article></div></section><section class="premium-section"><h2>Brand / source scope</h2><p>Breaks premiums into WNMU/local, PBS/national, program/title, and unclassified groups. Unclear items stay unclassified rather than being guessed.</p><div id="premium-brand-table"></div></section></div>
-        <div data-premium-pane="performance" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
+        <div data-premium-pane="performance" hidden><section class="premium-section"><div class="premium-chart-card-head"><div><h2>Premium strategy comparison</h2><p>Compare observed net income and reported cost per pledge, with pledge and fundraiser counts for context. These results do not establish that a premium caused a larger gift.</p></div><div class="premium-chart-control-row"><label class="premium-chart-control"><span>Topic</span><select id="premium-strategy-topic"><option value="all">All topics</option></select></label><label class="premium-chart-control"><span>Rank by</span><select id="premium-strategy-rank"><option value="netPerPledge">Net / pledge</option><option value="averagePledge">Average pledge</option><option value="costPerPledge">Cost / pledge (lowest)</option><option value="costPercentOfPledged">Cost % (lowest)</option><option value="estimatedNetAfterPremium">Total net</option><option value="pledgeCount">Pledges</option></select></label></div></div><div id="premium-strategy-chart"></div><div id="premium-strategy-table"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head"><div><h3>Leading premium types · Top 5</h3><p>Which types combine net dollars and pledge volume?</p></div></div>
             <div id="premium-workhorse-list"></div>
           </article>
-</div></section><section class="premium-section"><h2>Premium type performance</h2><p>Every selectable package counts once; a bundle is one premium type regardless of its contents.</p><div class="premium-grid-two"><div id="premium-category-chart"></div><div id="premium-category-table"></div></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
+</div></section><section class="premium-section"><h2>Premium type performance</h2><p>Every selectable package counts once; a bundle is one premium type regardless of its contents.</p><div id="premium-category-chart"></div><details class="premium-detail-lookup"><summary>Full premium type totals</summary><div id="premium-category-table"></div></details></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
             <div class="premium-chart-card-head"><div><h3>Bundle economics by topic</h3><p>Compare bundles associated with different programming topics.</p></div></div>
             <div id="premium-composition-net-chart"></div>
           </article></div></section><section class="premium-section"><h2>Bundles by topic</h2><p>Topic assignments use the existing historical evidence and program mappings. Unmapped bundles remain separate.</p><div id="premium-composition-table"></div></section><details class="premium-section premium-detail-lookup"><summary>Exact premium lookup</summary><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
@@ -89,8 +89,8 @@
           </article></div><section class="premium-section"><h2>Exact premium packages</h2><p>One row per actual premium/package identity across the selected fundraiser history, with its normalized package composition alongside it.</p><div id="premium-package-table"></div></section></details></div>
         <div data-premium-pane="relationships" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
-              <div><h3>Topic × premium type heat map</h3><p>Looks for combinations that repeatedly produce strong results.</p></div>
-              <label class="premium-chart-control"><span>Value</span><select id="premium-heatmap-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="average">Average pledge</option><option value="costPercent">Premium cost %</option></select></label>
+              <div><h3>Topic × premium type heat map</h3><p>Compare observed topic and premium-type results. A dash means no usable observations, not zero revenue.</p></div>
+              <label class="premium-chart-control"><span>Value</span><select id="premium-heatmap-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="average">Average pledge</option><option value="netPerPledge">Net / pledge</option><option value="costPercent">Premium cost %</option></select></label>
             </div>
             <div id="premium-topic-composition-heatmap"></div>
           </article></div></section><section class="premium-section"><h2>Program + premium</h2><p>Current Program Library premium text is used as a historical proxy when it provides a credible match.</p><div id="premium-program-table"></div></section><section class="premium-section"><h2>Topic + premium</h2><p>Premium economics rolled up through the mapped Program Library topic.</p><div id="premium-topic-table"></div></section><section class="premium-section"><h2>Combined program / topic / premium context</h2><p id="premium-combined-status">Loading existing fundraiser analytics...</p><h3>Program context</h3><div id="premium-combined-program-table"></div><h3>Topic context</h3><div id="premium-combined-topic-table"></div></section></div>
