@@ -312,7 +312,7 @@
     return (state.schedules || []).filter((schedule) => {
       if (!schedule || schedule.id === targetSchedule.id) return false;
       const historicalEnd = utils.normalizeText(schedule.endDate || schedule.end_date || '');
-      return !(cutoff && historicalEnd && historicalEnd >= cutoff);
+      return Boolean(cutoff && historicalEnd && historicalEnd < cutoff);
     });
   }
 
@@ -371,14 +371,14 @@
         resultHash += Number(placement?.startMinutes || 0);
         resultHash += Number(placement?.lengthMinutes || 0);
       });
-      return `${item?.id || ''}:${item?.startDate || ''}:${item?.endDate || ''}:${item?.placements?.length || 0}:${resultHash}:${(item?.placements || []).map(p=>[p.id,p.programId,p.programTitle,p.dateKey,p.startMinutes,p.lengthMinutes,p.sourceAiringHash,p.isNonPledge,p.importedFromReport,p.manualResultRecorded,scheduleAdvisorKnownDollars(p)].join('~')).join(';')}`;
+      return `${item?.id || ''}:${item?.startDate || ''}:${item?.endDate || ''}:${item?.placements?.length || 0}:${resultHash}:${(item?.placements || []).filter(Boolean).map(p=>[p.id,p.programId,p.programTitle,p.dateKey,p.startMinutes,p.lengthMinutes,p.sourceAiringHash,p.isNonPledge,p.importedFromReport,p.manualResultRecorded,scheduleAdvisorKnownDollars(p)].join('~')).join(';')}`;
     }).join('|');
     return `${schedule?.id || ''}|${slot?.dateKey || ''}|${Number(slot?.minutes || 0)}|${scheduleBits}`;
   }
 
   function buildScheduleAdvisorEvidence(schedule = {}, slot = {}) {
     const programStats = new Map(), currentUses = new Map(), topicGroups = new Map(), seen = new Set();
-    const template = () => ({dollars:0,minutes:0,samples:0,estimates:0,excluded:0,comparableDollars:0,comparableMinutes:0,comparableSamples:0,comparableEstimates:0,drives:new Set(),dates:new Set()});
+    const template = () => ({dollars:0,minutes:0,samples:0,estimates:0,excluded:0,comparableDollars:0,comparableMinutes:0,comparableSamples:0,comparableEstimates:0,drives:new Set(),dates:new Set(),comparableDates:new Set(),comparableModes:new Set()});
     function accumulate(stats,historical,placement,dollars,runtime,comparable) {
       if (placement.dateKey) stats.dates.add(placement.dateKey);
       if (!runtime) { stats.excluded++; return; }
@@ -388,6 +388,8 @@
         stats.comparableDollars += dollars; stats.comparableMinutes += runtime.minutes; stats.comparableSamples++;
         if (runtime.estimated) stats.comparableEstimates++;
         stats.drives.add(historical.id || historical.startDate);
+        if (placement.dateKey) stats.comparableDates.add(placement.dateKey);
+        stats.comparableModes.add(breakModeLabel(canonicalScheduleBreakMode(placement)) || 'Unclassified');
       }
     }
     scheduleAdvisorHistoricalSchedules(schedule).forEach(historical => {
@@ -490,7 +492,7 @@
     const titlePeers = peers.filter(p=>(p.matched_program_id!=null && String(p.matched_program_id)===id)||(p.program_title_raw && utils.normalizeLookupKey(p.program_title_raw)===title));
     const evidenceTier = contextSamples>=2 && stats.drives.size>=2 ? 4 : contextSamples ? 3 : titlePeers.length ? 2 : baseRate!==null ? 1 : 0;
     const rawScore = Math.max(0,contextualRate??baseRate??0)*Math.max(.55,1-currentUses*.16);
-    return {evidenceTier,rawScore,baseRate,contextualRate,contextSamples,currentUses,samples:stats?.samples||0,estimates:stats?.estimates||0,excluded:stats?.excluded||0,dates:[...(stats?.dates||[])],titlePeers,topicPeers:peers.filter(p=>!titlePeers.includes(p)),drives:stats?.drives?.size||0};
+    return {evidenceTier,rawScore,baseRate,contextualRate,contextSamples,currentUses,samples:stats?.samples||0,estimates:stats?.estimates||0,excluded:stats?.excluded||0,dates:[...(stats?.dates||[])],comparableDates:[...(stats?.comparableDates||[])],comparableModes:[...(stats?.comparableModes||[])],titlePeers,topicPeers:peers.filter(p=>!titlePeers.includes(p)),drives:stats?.drives?.size||0};
   }
 
   function scheduleAdvisorProgramPerformanceHtml(fit,row) {
@@ -498,10 +500,10 @@
     const rate = value => value===null?'Not available':utils.formatMoney(value)+'/hr';
     const historical = fit.samples ? rate(fit.baseRate)+' · '+fit.samples+' airings' : fit.excluded||scheduleEntryHasAired(row)?'No usable timed results':state.scheduleAiringHistoryLoaded && state.scheduleImportedAiringsLoadedAt && !airDatesForScheduleRow(row).length?'No known historical airings':'No usable timed results / history incomplete';
     const context = fit.contextSamples ? rate(fit.contextualRate)+' · '+fit.contextSamples+' comparable airing(s), '+fit.drives+' fundraiser(s)'+(fit.contextSamples<2 || fit.drives<2?' · limited evidence':'') : 'No comparable WNMU results';
-    const caveats = [fit.estimates?fit.estimates+' estimated runtime(s)':'',fit.excluded?fit.excluded+' questionable runtime(s) excluded':''].filter(Boolean);
+    const caveats = [fit.estimates?fit.estimates+' estimated runtime(s)':'',fit.excluded?fit.excluded+' questionable runtime(s) excluded':'',fit.comparableModes?.length?'Comparable fundraising modes: '+fit.comparableModes.join(', '):''].filter(Boolean);
     const peerHtml = fit.titlePeers.map(p=>'<span class="schedule-program-peer"><strong>External title evidence:</strong> '+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join('');
     const topicHtml = fit.topicPeers.length?'<span class="schedule-program-peer">External topic evidence: '+utils.escapeHtml([...new Set(fit.topicPeers.map(p=>p.station_name||p.station_code))].join(', '))+' (not title-specific)</span>':'';
-    return '<div class="schedule-program-performance"><span><strong>WNMU historical:</strong> '+utils.escapeHtml(historical)+'</span><span><strong>Comparable slot:</strong> '+utils.escapeHtml(context)+'</span><span><strong>Uses this fundraiser:</strong> '+fit.currentUses+'</span></div>'+(caveats.length?'<span class="schedule-program-fit-note">'+utils.escapeHtml(caveats.join(' · '))+'</span>':'')+peerHtml+topicHtml;
+    return '<div class="schedule-program-performance"><span><strong>WNMU historical average:</strong> '+utils.escapeHtml(historical)+'</span><span><strong>Comparable slot:</strong> '+utils.escapeHtml(context)+'</span><span><strong>Uses this fundraiser:</strong> '+fit.currentUses+'</span></div>'+(fit.comparableDates?.length?'<span class="schedule-program-fit-note">Comparable dates: '+utils.escapeHtml(fit.comparableDates.sort().reverse().map(d=>utils.formatDate(d,d)).join(', '))+'</span>':'')+(caveats.length?'<span class="schedule-program-fit-note">'+utils.escapeHtml(caveats.join(' · '))+'</span>':'')+peerHtml+topicHtml;
   }
 
   function renderScheduleAdvisorPanel(schedule = {}, slot = {}, currentPlacement = null, evidence = null) {
