@@ -10,6 +10,7 @@
   const state = {
     client: null,
     imports: [],
+    quarantinedImports: [],
     library: [],
     schedules: [],
     airings: [],
@@ -24,20 +25,34 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      const entries = Array.isArray(parsed) ? parsed : [];
+      state.quarantinedImports = entries.filter(isEvidenceImport);
+      return entries.filter(item => !isEvidenceImport(item));
     } catch (error) {
       console.warn('Premium analytics local data could not be read.', error);
       return [];
     }
   }
 
+  // Keep the original invalid import intact for recovery; never feed it to analytics.
+  function isEvidenceImport(item) {
+    if (!item || typeof item !== 'object') return false;
+    const rows = [...(Array.isArray(item.rows) ? item.rows : []), ...(Array.isArray(item.summaries) ? item.summaries : [])];
+    const names = [item.fundraiser?.label, item.fundraiser?.key, ...rows.map(row => row.sourceFile)];
+    if (names.some(name => /\.json$/i.test(String(name || '').trim()))) return true;
+    const structured = rows.filter(row => /^\s*(?:[{}\[\]],?|"[\w]+"\s*:)/.test(String(row.description || '')));
+    return structured.length >= 3 && structured.length >= rows.length / 2 &&
+      rows.every(row => !Number(row.pledgeCount) && !Number(row.pledgedDollars) && !Number(row.sentCost) && !Number(row.outstandingCost));
+  }
+
   function saveStoredImports(imports = []) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(imports));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...imports, ...state.quarantinedImports]));
   }
 
   function clearStoredImports() {
     localStorage.removeItem(STORAGE_KEY);
     state.imports = [];
+    state.quarantinedImports = [];
     state.mappedRows = [];
   }
 
@@ -140,6 +155,7 @@
   }
 
   async function parseFile(file) {
+    if (!/\.xlsx?$/i.test(String(file.name || ''))) throw new Error('Choose an .xls or .xlsx premium-cost report. JSON evidence uses the separate verified offer evidence importer.');
     if (!window.XLSX?.read) throw new Error('Spreadsheet reader did not load. Refresh and try again.');
     const bytes = await file.arrayBuffer();
     const workbook = window.XLSX.read(bytes, { type: 'array', cellDates: false, raw: true });
@@ -159,7 +175,9 @@
   }
 
   function setImports(imports = []) {
-    state.imports = Array.isArray(imports) ? imports : [];
+    const entries = Array.isArray(imports) ? imports : [];
+    state.quarantinedImports = [...state.quarantinedImports, ...entries.filter(isEvidenceImport)];
+    state.imports = entries.filter(item => !isEvidenceImport(item));
     saveStoredImports(state.imports);
     remapImports();
   }
