@@ -51,6 +51,7 @@
       pledges:'Pledge count',
       cost:'Premium cost',
       average:'Average pledge',
+      netPerPledge:'Net / pledge',
       costPercent:'Premium cost %',
       workhorse:'Workhorse score'
     })[metric] || 'Value';
