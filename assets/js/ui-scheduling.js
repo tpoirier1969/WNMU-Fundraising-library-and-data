@@ -799,13 +799,22 @@
     });
   }
 
+  let scheduleExpectationRefreshFrame = 0;
+  function refreshScheduleExpectationViews() {
+    if (scheduleExpectationRefreshFrame) return;
+    scheduleExpectationRefreshFrame=window.requestAnimationFrame(()=>{
+      scheduleExpectationRefreshFrame=0;
+      if (!getActiveSchedule()) return;
+      if (state.activeWorkspace==='scheduling') renderScheduleGrid();
+      renderHomeDriveSummary();
+    });
+  }
+
   function requestScheduleExpectationData() {
     if (state.performance?.ready || state.scheduleExpectationLoading || !state.client || !App.performanceUi?.refreshData) return;
     state.scheduleExpectationLoading = true;
     App.performanceUi.refreshData({ silent: true })
-      .then(() => {
-        if (getActiveSchedule()) renderAll();
-      })
+      .then(refreshScheduleExpectationViews)
       .catch(() => {})
       .finally(() => {
         state.scheduleExpectationLoading = false;
@@ -4275,6 +4284,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   }
 
   function openScheduleModal(slot) {
+    window.clearTimeout(scheduleProgramSearchTimer);
     ensureScheduleModalState(slot);
     renderProgramPicker();
     els.scheduleProgramModal?.classList.remove('hidden');
@@ -4286,6 +4296,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   }
 
   function closeScheduleModal() {
+    window.clearTimeout(scheduleProgramSearchTimer);
     clearScheduleAdvisorMasonry();
     els.scheduleProgramModal?.classList.add('hidden');
     els.scheduleProgramBackdrop?.classList.add('hidden');
@@ -5136,11 +5147,15 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       ? `<div class="schedule-row-highlight-overlay" aria-hidden="true" style="top:${((highlightedMinutes - visibleStartMin) / constants.DEFAULT_SLOT_MINUTES) * slotHeight}px; left:${timeColumnWidth}px; width:${dayKeys.length * columnWidth}px; height:${slotHeight}px;"></div>`
       : '';
 
+    const sameGridSchedule = els.scheduleGrid.dataset.renderedScheduleId === String(schedule.id);
+    const priorGridScroll = sameGridSchedule ? {top:els.scheduleGrid.scrollTop,left:els.scheduleGrid.scrollLeft} : null;
+    els.scheduleGrid.dataset.renderedScheduleId = String(schedule.id);
     els.scheduleGrid.innerHTML = `
       <div class="schedule-grid-head" style="grid-template-columns:${gridTemplate}; width:${gridWidth}px; min-width:${gridWidth}px;">${header.join('')}</div>
       <div class="schedule-grid-body" style="grid-template-columns:${gridTemplate}; width:${gridWidth}px; min-width:${gridWidth}px;">${body.join('')}${guideOverlays}${rowHighlightOverlay}</div>
       <div class="schedule-grid-foot" style="grid-template-columns:${gridTemplate}; width:${gridWidth}px; min-width:${gridWidth}px;">${footer.join('')}</div>
     `;
+    if (priorGridScroll) { els.scheduleGrid.scrollTop=priorGridScroll.top; els.scheduleGrid.scrollLeft=priorGridScroll.left; }
     const slotFitCacheDirty = (schedule.placements || []).some((item) => item?.__slotFitCacheDirty);
     if (slotFitCacheDirty) {
       (schedule.placements || []).forEach((item) => { delete item.__slotFitCacheDirty; });
@@ -5557,7 +5572,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     return Boolean(placement?.importedFromReport && utils.normalizeText(placement?.sourceAiringHash || ''));
   }
 
-  function renderManualResultControls(currentPlacement = null, editable = false) {
+  function renderManualResultControls(currentPlacement = null, editable = false, { preserveInputs = false } = {}) {
     const panel = els.scheduleManualResultPanel;
     if (!panel) return;
     const eligible = Boolean(currentPlacement && !currentPlacement.isNonPledge && !isPlaceholderPlacement(currentPlacement));
@@ -5566,11 +5581,11 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const imported = placementHasConfirmedImportedResult(currentPlacement);
     const manual = placementHasManualResult(currentPlacement);
     if (els.scheduleManualResultDollars) {
-      els.scheduleManualResultDollars.value = manual ? String(placementManualResultDollars(currentPlacement)) : '0';
+      if (!preserveInputs) els.scheduleManualResultDollars.value = manual ? String(placementManualResultDollars(currentPlacement)) : '0';
       els.scheduleManualResultDollars.disabled = !editable || imported;
     }
     if (els.scheduleManualResultPledges) {
-      els.scheduleManualResultPledges.value = manual ? String(Number(currentPlacement.manualPledgeCount || 0) || 0) : '0';
+      if (!preserveInputs) els.scheduleManualResultPledges.value = manual ? String(Number(currentPlacement.manualPledgeCount || 0) || 0) : '0';
       els.scheduleManualResultPledges.disabled = !editable || imported;
     }
     if (els.scheduleManualResultSaveButton) els.scheduleManualResultSaveButton.disabled = !editable || imported;
@@ -5699,6 +5714,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const currentPlacement = findPlacementForSlot(schedule, slot.key);
     if (evidenceOnly) {
       refreshScheduleAdvisorPanel(schedule,slot,currentPlacement,advisorEvidence);
+      renderManualResultControls(currentPlacement,editable,{preserveInputs:true});
     } else if (resultsOnly) {
       const activeTopic = utils.normalizeLookupKey(state.scheduleProgramTopicFilter || '');
       document.querySelectorAll('#schedule-placeholder-controls [data-schedule-advisor-topic]').forEach(button=>{
@@ -5712,13 +5728,13 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     }
 
     if (!resultsOnly && !evidenceOnly) {
-    if (!editable) {
-      showScheduleModalWarning('Viewer mode. Sign in as admin to create, move, remove, or edit scheduled programs.', 'warn');
-    } else if (state.scheduleModalWarning?.text) {
-      showScheduleModalWarning(state.scheduleModalWarning.text, state.scheduleModalWarning.type || 'warn');
-    } else {
-      showScheduleModalWarning('', '');
-    }
+      if (!editable) {
+        showScheduleModalWarning('Viewer mode. Sign in as admin to create, move, remove, or edit scheduled programs.', 'warn');
+      } else if (state.scheduleModalWarning?.text) {
+        showScheduleModalWarning(state.scheduleModalWarning.text, state.scheduleModalWarning.type || 'warn');
+      } else {
+        showScheduleModalWarning('', '');
+      }
     }
 
     if (usingNonPledge && state.nonPledgeLoadState === 'loading') {
@@ -7766,10 +7782,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   }
 
   function bindEvents() {
-    document.addEventListener('wnmu:performance-ready', () => {
-      if (!getActiveSchedule()) return;
-      window.requestAnimationFrame(() => renderAll());
-    });
+    document.addEventListener('wnmu:performance-ready', refreshScheduleExpectationViews);
     els.newScheduleButton?.addEventListener('click', resetToNewScheduleDraft);
     els.scheduleMobileNewButton?.addEventListener('click', resetToNewScheduleDraft);
     els.driveComparisonButton?.addEventListener('click', () => { void openDriveComparison(); });
