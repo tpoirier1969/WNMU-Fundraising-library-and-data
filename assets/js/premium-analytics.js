@@ -83,19 +83,20 @@
   }
 
   function renderCategories(s) {
-    const max = Math.max(1, ...s.categories.map((r)=>Number(r.pledgedDollars)||0));
-    $('#premium-category-chart').innerHTML = s.categories.length ? `<div class="premium-bars">${s.categories.slice(0,12).map((r)=>`<div class="premium-bar-row"><div class="premium-bar-label">${esc(r.category)}</div><div class="premium-bar-track"><span style="width:${Math.max(2,(r.pledgedDollars/max)*100).toFixed(1)}%"></span></div><strong>${money(r.pledgedDollars)}</strong></div>`).join('')}</div>` : '<div class="premium-empty">No category data.</div>';
+    const types = A.premiumTypeAnalysis(s.mappedRows);
+    const max = Math.max(1, ...types.map((r)=>Number(r.pledgedDollars)||0));
+    $('#premium-category-chart').innerHTML = types.length ? `<div class="premium-bars">${types.slice(0,12).map((r)=>`<div class="premium-bar-row"><div class="premium-bar-label">${esc(r.category)}</div><div class="premium-bar-track"><span style="width:${Math.max(2,(r.pledgedDollars/max)*100).toFixed(1)}%"></span></div><strong>${money(r.pledgedDollars)}</strong></div>`).join('')}</div>` : '<div class="premium-empty">No category data.</div>';
     $('#premium-category-table').innerHTML = table(
-      ['Category tag','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
-      s.categories.map((r)=>`<tr><td><strong>${esc(r.category)}</strong></td><td>${num(r.distinctPackages)}</td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td><td>${money(r.averagePledge)}</td><td>${money(r.totalPremiumCost)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td></tr>`),
+      ['Premium type','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+      types.map((r)=>`<tr><td><strong>${esc(r.category)}</strong></td><td>${num(r.distinctPackages)}</td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td><td>${money(r.averagePledge)}</td><td>${money(r.totalPremiumCost)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td></tr>`),
       { minWidth: 950 }
     );
   }
 
   function renderCompositions(s) {
     $('#premium-composition-table').innerHTML = table(
-      ['Package composition','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium','Confidence'],
-      (s.compositions || []).map((r)=>`<tr><td><strong>${esc(r.label)}</strong></td><td>${num(r.distinctPackages)}</td><td>${num(r.distinctTitles)}</td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td><td>${money(r.averagePledge)}</td><td>${money(r.totalPremiumCost)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td><td>${r.complete ? 'Complete' : 'Partial / inferred'}</td></tr>`),
+      ['Bundle topic','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+      A.bundleTopicAnalysis(s.mappedRows).map((r)=>`<tr><td><strong>${esc(r.label)}</strong></td><td>${num(r.distinctPackages)}</td><td>${num(r.distinctTitles)}</td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td><td>${money(r.averagePledge)}</td><td>${money(r.totalPremiumCost)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td></tr>`),
       { minWidth: 1250 }
     );
   }
