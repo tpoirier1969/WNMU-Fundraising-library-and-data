@@ -35,13 +35,20 @@
     return `<div class="premium-table-wrap"><table style="min-width:${minWidth}px"><thead><tr>${headers.map((h)=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
   }
 
+  const linkedParams = new URLSearchParams(window.location.search);
+  const linkedKeys = new Set(linkedParams.getAll('fundraiserKey'));
+  const hasLinkedScope = linkedParams.get('linkedScope') === '1';
+  let linkedScopeInitialized = false;
+  let linkedTopicInitialized = false;
+
   function filtered(snapshot) {
     const key = $('#premium-fundraiser-filter')?.value || 'all';
     if (key === 'all') return snapshot;
-    const imports = snapshot.imports.filter((item) => item.fundraiser?.key === key);
+    const matches = candidate => key === '__linked__' ? linkedKeys.has(candidate) : candidate === key;
+    const imports = snapshot.imports.filter((item) => matches(item.fundraiser?.key));
     const flat = A.flattenImports(imports);
-    const mappedRows = snapshot.mappedRows.filter((row) => row.fundraiserKey === key);
-    const performanceRows = snapshot.performanceRows.filter((row) => row.fundraiserKey === key);
+    const mappedRows = snapshot.mappedRows.filter((row) => matches(row.fundraiserKey));
+    const performanceRows = snapshot.performanceRows.filter((row) => matches(row.fundraiserKey));
     return {
       ...snapshot,
       imports,
@@ -87,10 +94,12 @@
     const rank = $('#premium-strategy-rank');
     const host = $('#premium-strategy-table');
     if (!topic || !rank || !host) return;
-    const selected = topic.value || 'all';
+    const selected = !linkedTopicInitialized && linkedParams.has('topic') ? linkedParams.get('topic') : topic.value || 'all';
+    linkedTopicInitialized = true;
     const topics = [...new Set(s.mappedRows.map(row => row.topicPrimary || 'Unmapped topic'))].sort((a,b)=>a.localeCompare(b));
     topic.innerHTML = '<option value="all">All topics</option>' + topics.map(label=>`<option value="${esc(label)}">${esc(label)}</option>`).join('');
-    topic.value = topics.includes(selected) ? selected : 'all';
+    if (selected !== 'all' && !topics.includes(selected)) topic.insertAdjacentHTML('beforeend',`<option value="${esc(selected)}">${esc(selected)} (no matching data)</option>`);
+    topic.value = selected;
     const source = s.mappedRows.filter(row=>topic.value === 'all' || (row.topicPrimary || 'Unmapped topic') === topic.value);
     const metrics = {netPerPledge:'Net / pledge',averagePledge:'Avg pledge',costPerPledge:'Cost / pledge',costPercentOfPledged:'Cost %',estimatedNetAfterPremium:'Total net',pledgeCount:'Pledges'};
     const key = Object.hasOwn(metrics,rank.value) ? rank.value : 'netPerPledge';
@@ -101,7 +110,11 @@
       return (lowFirst ? l-r : r-l) || right.pledgeCount-left.pledgeCount;
     });
     const rowHtml = rows.map(row=>`<tr><td><strong>${esc(row.label)}</strong></td><td>${num(row.pledgeCount)}</td><td>${num(row.fundraiserCount)}</td><td>${money(row.averagePledge,2)}</td><td>${money(row.costPerPledge,2)}</td><td><strong>${money(row.netPerPledge,2)}</strong></td><td>${pct(row.costPercentOfPledged)}</td><td>${money(row.estimatedNetAfterPremium)}</td></tr>`);
-    host.innerHTML = table(['Premium type','Pledges','Fundraisers','Avg pledge','Cost / pledge','Net / pledge','Cost %','Total net'],rowHtml,{minWidth:800});
+    const keyScope = $('#premium-fundraiser-filter')?.value || 'all';
+    const perf = new URLSearchParams({workspace:'performance',analyticsTopic:topic.value==='all'?'':topic.value});
+    if (keyScope==='__linked__') linkedKeys.forEach(key=>perf.append('analyticsFundraiser',key));
+    else if (keyScope!=='all') perf.append('analyticsFundraiser',keyScope);
+    host.innerHTML = table(['Premium type','Pledges','Fundraisers','Avg pledge','Cost / pledge','Net / pledge','Cost %','Total net'],rowHtml,{minWidth:800}) + '<p><a class="premium-button" href="./?'+esc(perf.toString())+'" target="_blank" rel="noopener">View related program performance</a></p>';
     const chart = $('#premium-strategy-chart');
     const C = window.WNMUPremiumCharts;
     if(chart && C) {
@@ -194,8 +207,18 @@
     if (!select) return;
     const previous = select.value;
     const options = snapshot.imports.map((item)=>`<option value="${esc(item.fundraiser.key)}">${esc(item.fundraiser.label)}</option>`).join('');
-    select.innerHTML = `<option value="all">All imported fundraisers</option>${options}`;
-    if ([...select.options].some((option)=>option.value===previous)) select.value=previous;
+    const matched = snapshot.imports.filter(item=>linkedKeys.has(item.fundraiser?.key)).length;
+    const linkedOption = hasLinkedScope ? `<option value="__linked__">Linked fundraisers (${matched} of ${linkedKeys.size} imported)</option>` : '';
+    select.innerHTML = `<option value="all">All imported fundraisers</option>${linkedOption}${options}`;
+    const next = hasLinkedScope && !linkedScopeInitialized ? '__linked__' : previous;
+    linkedScopeInitialized = true;
+    if ([...select.options].some(option=>option.value===next)) select.value=next;
+    const scope = $('#premium-linked-scope');
+    if(scope) {
+      const missing = [...linkedKeys].filter(key=>!snapshot.imports.some(item=>item.fundraiser?.key===key));
+      scope.hidden = select.value!=='__linked__';
+      scope.textContent = select.value==='__linked__' ? (missing.length ? 'Missing premium-cost reports: '+missing.join(', ')+'. Only matching imported reports are included.' : 'Showing the matching imported reports for the linked fundraiser selection.') : '';
+    }
   }
 
   function render() {
