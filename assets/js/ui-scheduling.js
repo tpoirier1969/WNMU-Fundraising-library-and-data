@@ -264,9 +264,10 @@
   }
 
   function scheduleAdvisorPeerMatches(schedule, slot, rows = scheduleAdvisorPeerCache.rows, exploratory = false) {
-    const cacheable = !exploratory && rows === scheduleAdvisorPeerCache.rows;
+    const cacheable = rows === scheduleAdvisorPeerCache.rows;
     const matchKey = [scheduleAdvisorPeerCache.loadedAt, schedulePledgeSeason(schedule), slot.dateKey, slot.minutes].join('|');
-    if (cacheable && scheduleAdvisorPeerCache.matchKey === matchKey) return scheduleAdvisorPeerCache.matches;
+    const keyField=exploratory?'relatedMatchKey':'matchKey', rowsField=exploratory?'relatedMatches':'matches';
+    if (cacheable && scheduleAdvisorPeerCache[keyField] === matchKey) return scheduleAdvisorPeerCache[rowsField];
     const part = scheduleAdvisorDaypart(slot.minutes);
     const date = new Date(String(slot.dateKey || '') + 'T12:00:00');
     const weekday = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][date.getDay()];
@@ -304,7 +305,7 @@
       const proximity = (sameSeason ? 4 : 0) + (sameDay ? 3 : weekend(reportDay)===weekend(weekday) ? 2 : 0);
       accepted.push({...row,topic,signal,proximity});
     }
-    if (cacheable) { scheduleAdvisorPeerCache.matchKey = matchKey; scheduleAdvisorPeerCache.matches = accepted; }
+    if (cacheable) { scheduleAdvisorPeerCache[keyField] = matchKey; scheduleAdvisorPeerCache[rowsField] = accepted; }
     return accepted;
   }
 
@@ -569,7 +570,7 @@
     const season = schedulePledgeSeason(schedule), timeLabel = utils.minutesToLabel(Number(slot.minutes||0));
     const active = utils.normalizeLookupKey(state.scheduleProgramTopicFilter||'');
     const topicHtml = topics.length ? topics.map(topic=>{
-      const detail = topic.kind==='local'?'WNMU history · '+utils.formatMoney(topic.averageRate)+'/hr · '+topic.count+' airings / '+topic.drives+' drives'+(topic.estimates?' · estimated runtime':''):'External evidence · '+[...new Set(topic.peers.map(p=>p.station_name||p.station_code))].join(', ');
+      const detail = topic.kind==='local'?'WNMU history · '+utils.formatMoney(topic.averageRate)+'/hr · '+topic.count+' airings / '+topic.drives+' drives'+(topic.estimates?' · estimated runtime':''):'External evidence — worth testing · '+(topic.count?'Limited WNMU history':'No comparable WNMU results')+' · '+[...new Set(topic.peers.map(p=>p.station_name||p.station_code))].join(', ');
       const peerLines=topic.kind==='peer'?topic.peers.map(p=>'<span class="schedule-advisor-peer-source">'+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join(''):'';
       return '<button type="button" class="schedule-advisor-topic '+(active===utils.normalizeLookupKey(topic.topic)?'active':'')+'" data-schedule-advisor-topic="'+utils.escapeHtml(topic.topic)+'"><strong>'+utils.escapeHtml(topic.topic)+'</strong><span>'+utils.escapeHtml(detail)+'</span>'+peerLines+'</button>';
     }).join(''):'<div class="schedule-hint">'+(scheduleAdvisorPeerCache.pending?'Checking peer-station reports…':'Insufficient comparable evidence to recommend programming for this slot.')+'</div>';
@@ -5508,8 +5509,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const matches = scheduleProgramMatches(state.scheduleProgramQuery || '', state.scheduleProgramTopicFilter || '', slot.dateKey, advisorEvidence);
     const hasTopic = Boolean(utils.normalizeLookupKey(state.scheduleProgramTopicFilter || ''));
     const selectedTopicEvidence = hasTopic && scheduleAdvisorTopicStats(schedule,slot,advisorEvidence).find(t=>utils.normalizeLookupKey(t.topic)===utils.normalizeLookupKey(state.scheduleProgramTopicFilter));
-    const topicHeading = selectedTopicEvidence ? 'Programs for supported topic' : 'Browse programs';
-    const topicBasis = selectedTopicEvidence ? (selectedTopicEvidence.kind==='local'?'WNMU topic history supports this slot.':'External topic evidence supports exploration; not a WNMU revenue forecast.') : 'Insufficient comparable evidence for a recommendation; manual browsing remains available.';
+    const exploratoryTopic = hasTopic && !selectedTopicEvidence && scheduleAdvisorExploration(schedule,slot,advisorEvidence,scheduleAdvisorTopicStats(schedule,slot,advisorEvidence)).find(t=>utils.normalizeLookupKey(t.topic)===utils.normalizeLookupKey(state.scheduleProgramTopicFilter));
+    const topicHeading = selectedTopicEvidence ? (selectedTopicEvidence.kind==='local'?'Programs for supported topic':'Programs worth testing — external evidence') : exploratoryTopic?'Programs worth testing — related daypart':'Browse programs';
+    const topicBasis = selectedTopicEvidence ? (selectedTopicEvidence.kind==='local'?'WNMU topic history supports this slot.':'External topic evidence supports exploration; not a WNMU revenue forecast.') : exploratoryTopic?'Related daypart evidence only; different weekday or season. Not a proven slot performer.':'Insufficient comparable evidence for a recommendation; manual browsing remains available.';
     const hasSearch = utils.normalizeLookupKey(state.scheduleProgramQuery || '').length >= scheduleSearchMinChars();
     const hasExtraFilters = Boolean(state.scheduleFilterUnaired || state.scheduleFilterRightsStartYear || state.scheduleFilterTopEarner || state.scheduleFilterNewThisFundraiser);
     const sourceCount = scheduleLookupEntries(usingNonPledge).length;
