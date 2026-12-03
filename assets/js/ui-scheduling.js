@@ -231,7 +231,7 @@
     return Boolean(part && schedulePledgeSeason(historical) === schedulePledgeSeason(schedule) && !Number.isNaN(d.getTime()) && !Number.isNaN(t.getTime()) && d.getDay() === t.getDay() && scheduleAdvisorDaypart(placement.startMinutes) === part);
   }
 
-  const scheduleAdvisorPeerCache = { rows: [], loadedAt: 0, pending: null, error: false };
+  const scheduleAdvisorPeerCache = { rows: [], loadedAt: 0, pending: null, error: false, matchKey: '', matches: [] };
   function ensureScheduleAdvisorPeers() {
     if (!state.client || scheduleAdvisorPeerCache.pending || (scheduleAdvisorPeerCache.loadedAt && Date.now() - scheduleAdvisorPeerCache.loadedAt < (scheduleAdvisorPeerCache.error ? 60000 : 300000))) return;
     scheduleAdvisorPeerCache.pending = (async () => {
@@ -264,6 +264,9 @@
   }
 
   function scheduleAdvisorPeerMatches(schedule, slot, rows = scheduleAdvisorPeerCache.rows) {
+    const cacheable = rows === scheduleAdvisorPeerCache.rows;
+    const matchKey = [scheduleAdvisorPeerCache.loadedAt, schedulePledgeSeason(schedule), slot.dateKey, slot.minutes].join('|');
+    if (cacheable && scheduleAdvisorPeerCache.matchKey === matchKey) return scheduleAdvisorPeerCache.matches;
     const part = scheduleAdvisorDaypart(slot.minutes);
     const date = new Date(String(slot.dateKey || '') + 'T12:00:00');
     const weekday = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][date.getDay()];
@@ -272,7 +275,9 @@
     const accepted = [], seen = new Set();
     for (const row of rows) {
       if (String(row.season || '').trim().toLowerCase() !== season.toLowerCase() || String(row.day_of_week || '').trim().toLowerCase() !== weekday) continue;
+      if (row.source?.source_date && row.source.source_date >= slot.dateKey) continue;
       if (row.observation_date) {
+        if (row.observation_date >= slot.dateKey) continue;
         const event = new Date(String(row.observation_date) + 'T12:00:00');
         if (Number.isNaN(event.getTime()) || event.getDay() !== date.getDay() || schedulePledgeSeason({startDate:row.observation_date}) !== season) continue;
       }
@@ -292,6 +297,7 @@
       seen.add(key);
       accepted.push({...row,topic,signal});
     }
+    if (cacheable) { scheduleAdvisorPeerCache.matchKey = matchKey; scheduleAdvisorPeerCache.matches = accepted; }
     return accepted;
   }
 
@@ -365,7 +371,7 @@
         resultHash += Number(placement?.startMinutes || 0);
         resultHash += Number(placement?.lengthMinutes || 0);
       });
-      return `${item?.id || ''}:${item?.placements?.length || 0}:${resultHash}`;
+      return `${item?.id || ''}:${item?.startDate || ''}:${item?.endDate || ''}:${item?.placements?.length || 0}:${resultHash}:${(item?.placements || []).map(p=>[p.id,p.programId,p.programTitle,p.dateKey,p.startMinutes,p.lengthMinutes,p.sourceAiringHash,p.isNonPledge,p.importedFromReport,p.manualResultRecorded,scheduleAdvisorKnownDollars(p)].join('~')).join(';')}`;
     }).join('|');
     return `${schedule?.id || ''}|${slot?.dateKey || ''}|${Number(slot?.minutes || 0)}|${scheduleBits}`;
   }
@@ -422,9 +428,9 @@
 
   function scheduleAdvisorEvidence(schedule = {}, slot = {}) {
     const key = scheduleAdvisorEvidenceKey(schedule, slot);
-    if (cachedScheduleAdvisorEvidence.key === key && cachedScheduleAdvisorEvidence.value) return cachedScheduleAdvisorEvidence.value;
+    if (cachedScheduleAdvisorEvidence.key === key && cachedScheduleAdvisorEvidence.rows === state.rawRows && cachedScheduleAdvisorEvidence.value) return cachedScheduleAdvisorEvidence.value;
     const value = buildScheduleAdvisorEvidence(schedule, slot);
-    cachedScheduleAdvisorEvidence = { key, value };
+    cachedScheduleAdvisorEvidence = { key, value, rows: state.rawRows };
     return value;
   }
 
@@ -490,8 +496,8 @@
   function scheduleAdvisorProgramPerformanceHtml(fit,row) {
     if (!fit) return '';
     const rate = value => value===null?'Not available':utils.formatMoney(value)+'/hr';
-    const historical = fit.samples ? rate(fit.baseRate)+' · '+fit.samples+' airings' : fit.excluded||scheduleEntryHasAired(row)?'No usable timed results':state.scheduleAiringHistoryLoaded?'No known historical airings':'History not yet verified';
-    const context = fit.contextSamples ? rate(fit.contextualRate)+' · '+fit.contextSamples+' comparable airing(s), '+fit.drives+' fundraiser(s)' : 'No comparable WNMU results';
+    const historical = fit.samples ? rate(fit.baseRate)+' · '+fit.samples+' airings' : fit.excluded||scheduleEntryHasAired(row)?'No usable timed results':state.scheduleAiringHistoryLoaded && state.scheduleImportedAiringsLoadedAt && !airDatesForScheduleRow(row).length?'No known historical airings':'No usable timed results / history incomplete';
+    const context = fit.contextSamples ? rate(fit.contextualRate)+' · '+fit.contextSamples+' comparable airing(s), '+fit.drives+' fundraiser(s)'+(fit.contextSamples<2 || fit.drives<2?' · limited evidence':'') : 'No comparable WNMU results';
     const caveats = [fit.estimates?fit.estimates+' estimated runtime(s)':'',fit.excluded?fit.excluded+' questionable runtime(s) excluded':''].filter(Boolean);
     const peerHtml = fit.titlePeers.map(p=>'<span class="schedule-program-peer"><strong>External title evidence:</strong> '+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join('');
     const topicHtml = fit.topicPeers.length?'<span class="schedule-program-peer">External topic evidence: '+utils.escapeHtml([...new Set(fit.topicPeers.map(p=>p.station_name||p.station_code))].join(', '))+' (not title-specific)</span>':'';
@@ -500,6 +506,7 @@
 
   function renderScheduleAdvisorPanel(schedule = {}, slot = {}, currentPlacement = null, evidence = null) {
     const topics = scheduleAdvisorTopicStats(schedule,slot,evidence);
+    const dayStrength = scheduleAdvisorDayStrength(schedule,slot);
     const occurrence = scheduleAdvisorOccurrenceLabel(schedule,slot.dateKey);
     const season = schedulePledgeSeason(schedule), timeLabel = utils.minutesToLabel(Number(slot.minutes||0));
     const active = utils.normalizeLookupKey(state.scheduleProgramTopicFilter||'');
@@ -509,7 +516,7 @@
       return '<button type="button" class="schedule-advisor-topic '+(active===utils.normalizeLookupKey(topic.topic)?'active':'')+'" data-schedule-advisor-topic="'+utils.escapeHtml(topic.topic)+'"><strong>'+utils.escapeHtml(topic.topic)+'</strong><span>'+utils.escapeHtml(detail)+'</span>'+peerLines+'</button>';
     }).join(''):'<div class="schedule-hint">'+(scheduleAdvisorPeerCache.pending?'Checking peer-station reports…':'Insufficient comparable evidence to recommend programming for this slot.')+'</div>';
     const status = scheduleAdvisorPeerCache.error?' · External reports unavailable; reopen to retry.':scheduleAdvisorPeerCache.pending?' · Checking external reports…':'';
-    return '<section class="schedule-advisor-panel" aria-label="Best fit recommendations"><div class="schedule-advisor-heading"><div><strong>Best fit for this slot</strong><span>'+utils.escapeHtml(occurrence+' · '+timeLabel+' · '+season+' pledge')+'</span></div><div class="schedule-advisor-day"><strong>'+utils.escapeHtml(scheduleAdvisorDaypart(slot.minutes).replace('-',' '))+'</strong><span>Same season · weekday · daypart</span></div></div><div class="schedule-advisor-copy">WNMU evidence: at least two comparable airings across two fundraisers. External results are not WNMU projections.'+utils.escapeHtml(status)+'</div><div class="schedule-advisor-topics">'+topicHtml+'</div></section>';
+    return '<section class="schedule-advisor-panel" aria-label="Best fit recommendations"><div class="schedule-advisor-heading"><div><strong>Best fit for this slot</strong><span>'+utils.escapeHtml(occurrence+' · '+timeLabel+' · '+season+' pledge')+'</span></div><div class="schedule-advisor-day"><strong>'+utils.escapeHtml(scheduleAdvisorDaypart(slot.minutes).replace('-',' '))+'</strong><span>Same season · weekday · daypart</span><span>Day-wide context: '+utils.escapeHtml(dayStrength.label+' · '+dayStrength.detail)+'</span></div></div><div class="schedule-advisor-copy">WNMU evidence: at least two comparable airings across two fundraisers. External results are not WNMU projections.'+utils.escapeHtml(status)+'</div><div class="schedule-advisor-topics">'+topicHtml+'</div></section>';
   }
 
   function openScheduleAdvisorTopic(topic = '') {
@@ -3464,9 +3471,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const map = {};
     (rows || []).forEach((row) => {
       const dateValue = utils.normalizeText(row.air_date) || utils.dateKeyFromDate(row.aired_at) || '';
-      addAiringHistoryKey(map, row.program_id || row.pledge_program_id, dateValue);
-      addAiringHistoryKey(map, row.nola_code, dateValue);
-      addAiringHistoryKey(map, row.program_title || row.title || row.imported_program_title || row.matched_library_title, dateValue);
+      const id = row.manual_match_program_id || row.program_id || row.pledge_program_id;
+      if (id) addAiringHistoryKey(map, 'id:'+id, dateValue);
+      else {
+        const title = row.matched_library_title || row.program_title || row.title || row.imported_program_title;
+        if (title && row.nola_code) addAiringHistoryKey(map, 'identity:'+utils.nolaIdentityKey(row.nola_code,title), dateValue);
+      }
     });
     return Object.fromEntries(Object.entries(map).map(([key, value]) => [key, [...value].sort().reverse()]));
   }
@@ -3577,19 +3587,17 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function airDatesForScheduleRow(row = {}) {
     const map = state.scheduleAiringHistoryMap || {};
     const values = [];
-    [derive.programId(row), derive.nola(row), derive.title(row)]
-      .map((value) => utils.normalizeLookupKey(value))
-      .filter(Boolean)
-      .forEach((key) => {
-        const bucket = Array.isArray(map[key]) ? map[key] : [];
-        bucket.forEach((date) => { if (!values.includes(date)) values.push(date); });
-      });
+    const id = derive.programId(row);
+    const identity = utils.nolaIdentityKey(derive.nola(row),derive.title(row));
+    [id ? 'id:'+id : '', identity ? 'identity:'+identity : ''].map(value=>utils.normalizeLookupKey(value)).filter(Boolean).forEach(key=>{
+      (map[key] || []).forEach(date=>{if (!values.includes(date)) values.push(date);});
+    });
     return values.sort().reverse();
   }
 
   function airDatesSummaryForScheduleRow(row = {}) {
     const dates = airDatesForScheduleRow(row);
-    if (!dates.length) return state.scheduleAiringHistoryLoading ? 'Air dates: loading…' : 'Air dates: none known yet';
+    if (!dates.length) return state.scheduleAiringHistoryLoading ? 'Air dates: loading…' : !state.scheduleImportedAiringsLoadedAt ? 'Air dates: history unavailable' : 'Air dates: none known yet';
     const visible = dates.slice(0, 4).map((value) => utils.formatDate(value, value));
     const remainder = dates.length > visible.length ? ` +${dates.length - visible.length} more` : '';
     return `Air dates: ${visible.join(', ')}${remainder}`;
@@ -5441,6 +5449,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const advisorEvidence = scheduleAdvisorEvidence(schedule, slot);
     const matches = scheduleProgramMatches(state.scheduleProgramQuery || '', state.scheduleProgramTopicFilter || '', slot.dateKey, advisorEvidence);
     const hasTopic = Boolean(utils.normalizeLookupKey(state.scheduleProgramTopicFilter || ''));
+    const selectedTopicEvidence = hasTopic && scheduleAdvisorTopicStats(schedule,slot,advisorEvidence).find(t=>utils.normalizeLookupKey(t.topic)===utils.normalizeLookupKey(state.scheduleProgramTopicFilter));
+    const topicHeading = selectedTopicEvidence ? 'Programs for supported topic' : 'Browse programs';
+    const topicBasis = selectedTopicEvidence ? (selectedTopicEvidence.kind==='local'?'WNMU topic history supports this slot.':'External topic evidence supports exploration; not a WNMU revenue forecast.') : 'Insufficient comparable evidence for a recommendation; manual browsing remains available.';
     const hasSearch = utils.normalizeLookupKey(state.scheduleProgramQuery || '').length >= scheduleSearchMinChars();
     const hasExtraFilters = Boolean(state.scheduleFilterUnaired || state.scheduleFilterRightsStartYear || state.scheduleFilterTopEarner || state.scheduleFilterNewThisFundraiser);
     const sourceCount = scheduleLookupEntries(usingNonPledge).length;
@@ -5480,11 +5491,11 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       if (state.scheduleFilterNewThisFundraiser) filterBits.push('new this fundraiser');
       const descriptor = filterBits.length ? filterBits.join(' + ') : 'this filter';
       els.scheduleProgramResults.innerHTML = hasTopic
-        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>Recommended programs for ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>No currently eligible library titles matched this topic and the active filters for ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}.</span></div></div>`
+        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>${utils.escapeHtml(topicHeading)}: ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>No currently eligible library titles matched this topic and the active filters for ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}.</span></div></div>`
         : `<div class="schedule-hint">No ${usingNonPledge ? 'Program Library' : 'database'} titles matched ${utils.escapeHtml(descriptor)}.</div>`;
     } else {
       const resultsHeading = hasTopic
-        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>Recommended programs for ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>Comparable title results first; broader history is not slot evidence. ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}.</span></div><span class="schedule-recommendation-count">${utils.escapeHtml(String(matches.length))} match${matches.length === 1 ? '' : 'es'}</span></div>`
+        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>${utils.escapeHtml(topicHeading)}: ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>${utils.escapeHtml(topicBasis)} Comparable title results first. ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}.</span></div><span class="schedule-recommendation-count">${utils.escapeHtml(String(matches.length))} match${matches.length === 1 ? '' : 'es'}</span></div>`
         : '';
       els.scheduleProgramResults.innerHTML = resultsHeading + matches.map(({ row, rights, isNonPledge, fit }) => {
         const runtimeLabel = lengthMetaLabel(row);
