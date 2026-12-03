@@ -3200,7 +3200,7 @@ function outlierSummary(values = []) {
         <div class="stat"><div class="v">${escapeHtml(mix.label)}</div><div>Season mix</div></div>
       </div>
       ${recentRows.length ? `<div class="program-detail-table-wrap"><table><thead><tr><th>Date</th><th>Fundraiser</th><th class="money">Dollars</th><th class="num">Pledges</th><th>Break mode</th></tr></thead><tbody>${recentRows.map((record) => `<tr><td>${escapeHtml(record.date ? record.date.toLocaleDateString() : '—')}</td><td>${escapeHtml(record.fundraiser || record.seasonYear || '—')}</td><td class="money">${formatMoney(record.dollars)}</td><td class="num">${formatNumber(record.pledges)}</td><td>${escapeHtml(breakModeLabel(record.breakMode) || 'Unclassified')}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">No pledge-airing detail rows found for this title.</div>'}
-      <div class="program-detail-note">This popup stays inside Performance Analytics. It uses the analytics page’s loaded library row plus pledge-airing history; it does not jump back to the Program Library.</div>`;
+      ${text(program.id || programId) ? `<div class="program-detail-note"><a class="program-link" href="?workspace=library&amp;openProgram=${encodeURIComponent(text(program.id || programId))}" target="_blank" rel="noopener">Open in Program Library (new tab)</a></div>` : ''}`;
     dom.programModal.classList.remove('hidden');
   }
 
@@ -3239,7 +3239,12 @@ function outlierSummary(values = []) {
       const start = Number.isFinite(Number(record.startMinutes)) ? formatTimeFromMinutes(record.startMinutes) : '—';
       return `<tr class="${status ? 'outlier-row' : ''}"><td>${escapeHtml(date)}</td><td>${escapeHtml(record.fundraiser || record.seasonYear || '—')}</td><td>${escapeHtml(record.title || record.importedTitle || '—')}</td><td>${escapeHtml(start)}</td><td class="analytics-left">${formatMoney(record.dollars || 0)}</td><td class="analytics-left">${formatNumber(record.pledges || 0)}</td><td>${status ? `<span class="risk">${escapeHtml(status)}</span>` : '—'}</td></tr>`;
     }).join('');
+    const isSecondary = state.question === 'secondaryTopics';
+    const primary = isSecondary ? (state.topicFilters.length === 1 ? state.topicFilters[0] : '') : text(row.title);
+    const secondary = isSecondary ? text(row.title) : '';
+    const canDrill = state.records.some((record) => (!primary || record.topic === primary) && (!secondary || record.secondaryTopic === secondary));
     dom.programModalBody.innerHTML = `
+      ${canDrill ? `<div class="program-detail-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"><button type="button" id="drill-programs">View matching programs</button>${!isSecondary && primary ? '<button type="button" id="drill-subtopics">Compare subtopics</button>' : ''}<span class="program-detail-note">Program rankings use imported airing history; topic-rate rankings use saved scheduling evidence.</span></div>` : ''}
       <div class="program-detail-summary">
         <div class="stat"><div class="v">${formatMoney(row.median || 0)}</div><div>Median / airing</div></div>
         <div class="stat"><div class="v">${formatMoney(row.avg || 0)}</div><div>Average / airing</div></div>
@@ -3250,6 +3255,18 @@ function outlierSummary(values = []) {
       <div class="program-detail-table-wrap"><table><thead><tr><th>Date</th><th>Fundraiser</th><th>Program</th><th>Start</th><th>Dollars</th><th>Pledges</th><th>Outlier status</th></tr></thead><tbody>${detailRows || '<tr><td colspan="7">No airing detail is available.</td></tr>'}</tbody></table></div>
       <div class="program-detail-note">${row.zeroDominated ? `Zero-dominated distribution: ${formatNumber(zeroCount)} of ${formatNumber(records.length)} included airings are $0. This is a distribution warning, not an outlier claim. ` : ''}${mode === 'outliers' ? 'Flagged outliers are listed first. ' : ''}${mode === 'distribution' ? 'Zero-dollar airings are listed first. ' : ''}Outlier flags use Median Absolute Deviation. No airing is removed or discounted from the Median, Average, or Total shown here.</div>`;
     dom.programModal.classList.remove('hidden');
+    function drill(question) {
+      if (primary) state.topicFilters = [primary];
+      state.secondaryTopicFilter = question === 'subtopics' ? 'all' : (secondary || 'all');
+      state.question = question === 'subtopics' ? 'secondaryTopics' : 'programs';
+      state.tableSort = { question: state.question, index: null, direction: 'asc' };
+      if (dom.moreFilters) dom.moreFilters.open = Boolean(secondary);
+      closeProgramDetail();
+      rebuildFilterOptions();
+      render();
+    }
+    dom.programModalBody.querySelector('#drill-programs')?.addEventListener('click', () => drill('programs'));
+    dom.programModalBody.querySelector('#drill-subtopics')?.addEventListener('click', () => drill('subtopics'));
   }
 
   function bindEvents() {
