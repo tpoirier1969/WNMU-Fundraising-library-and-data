@@ -125,6 +125,7 @@
         <td>${num(row.pledgeCount)}</td>
         <td>${money(row.pledgedDollars)}</td>
         <td>${money(row.averagePledge)}</td>
+        <td>${money(row.netPerPledge,2)}</td>
         <td>${money(row.totalPremiumCost)}</td>
         <td>${pct(row.costPercentOfPledged)}</td>
         <td>${money(row.estimatedNetAfterPremium)}</td>
@@ -139,6 +140,7 @@
         <td>${num(row.pledgeCount)}</td>
         <td>${money(row.pledgedDollars)}</td>
         <td>${money(row.averagePledge)}</td>
+        <td>${money(row.netPerPledge,2)}</td>
         <td>${money(row.totalPremiumCost)}</td>
         <td>${pct(row.costPercentOfPledged)}</td>
         <td>${money(row.estimatedNetAfterPremium)}</td>
@@ -239,7 +241,7 @@
         <section>
           <div class="section-heading"><h2>Premium types</h2><p>Each named package is counted once, with bundles treated as a single type.</p></div>
           ${table(
-            ['Premium type','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+            ['Premium type','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Net / pledge','Premium cost','Cost %','Net after premium'],
             categoryRows
           )}
         </section>
@@ -247,7 +249,7 @@
         <section>
           <div class="section-heading"><h2>Bundles by topic</h2><p>Uses mapped program topics; uncertain or unmapped offers remain separate.</p></div>
           ${table(
-            ['Bundle topic','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+            ['Bundle topic','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Net / pledge','Premium cost','Cost %','Net after premium'],
             compositionRows
           )}
         </section>
