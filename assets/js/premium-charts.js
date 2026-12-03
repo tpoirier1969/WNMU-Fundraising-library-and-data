@@ -188,7 +188,7 @@
     const cols = matrix.compositions || [];
     const values = matrix.values || [];
     if (!rows.length || !cols.length) return empty('Not enough mapped topic/composition data for a heat map.');
-    const flat = values.flat().map(Number).filter(Number.isFinite);
+    const flat = values.flat().filter(value=>value!=null).map(Number).filter(Number.isFinite);
     const max = Math.max(0, ...flat);
     const min = Math.min(0, ...flat);
     const formatter = options.formatter || ((value)=>num(value));
@@ -198,12 +198,14 @@
       if (!max || n<=0) return '0';
       return String(Math.min(5,Math.max(1,Math.ceil(n/max*5))));
     }
-    const head = cols.map((col)=>`<th title="${esc(col)}">${esc(short(col,22))}</th>`).join('');
-    const body = rows.map((row,rowIndex)=>`<tr><th>${esc(short(row,28))}</th>${cols.map((col,colIndex)=>{
-      const value=Number(values[rowIndex]?.[colIndex])||0;
+    const head = cols.map((col)=>`<th title="${esc(col)}">${esc(col)}</th>`).join('');
+    const body = rows.map((row,rowIndex)=>`<tr><th>${esc(row)}</th>${cols.map((col,colIndex)=>{
+      const raw=values[rowIndex]?.[colIndex];
+      if(raw==null || !Number.isFinite(Number(raw))) return '<td class="premium-heat-missing" title="No usable observations">—</td>';
+      const value=Number(raw);
       return `<td class="premium-heat-${level(value)}" title="${esc(row)} · ${esc(col)}: ${esc(formatter(value))}"><span>${esc(formatter(value))}</span></td>`;
     }).join('')}</tr>`).join('');
-    return `<div class="premium-heatmap-wrap"><table class="premium-heatmap"><thead><tr><th>Topic ↓ / Composition →</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="premium-heatmap-wrap"><table class="premium-heatmap"><thead><tr><th>Topic ↓ / Premium type →</th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
   const api = { esc, short, money, num, pct, horizontalBars, groupedBars, stackedBars, percentCombo, pie, heatmap, empty };
