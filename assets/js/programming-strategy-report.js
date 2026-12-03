@@ -115,7 +115,8 @@ async function loadAnalysisData(){
 function renderControls(){
   const select=$('#strategy-fundraiser');
   if(!select)return;
-  const initial=defaultSchedule();
+  const requested = new URLSearchParams(window.location.search).get('fundraiser');
+  const initial=state.schedules.find(x => String(x.id) === requested) || defaultSchedule();
   if(!initial){
     select.innerHTML='<option value="">No upcoming fundraisers</option>';
     select.disabled=true;
