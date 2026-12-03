@@ -63,3 +63,11 @@
 @media print{
   .standalone-nav-shell{display:none!important}
 }
+/* Shared navigation hierarchy */
+.standalone-nav-row{gap:7px}
+.standalone-nav-row .standalone-nav-link{min-width:0;padding:8px 14px;box-shadow:none}
+.standalone-nav-subrow{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid #cfdde5}
+.standalone-nav-subrow .standalone-nav-link{min-width:0;border:1px solid transparent;border-radius:7px;background:transparent;box-shadow:none;font-size:.88rem;padding:7px 13px}
+.standalone-nav-subrow .standalone-nav-link.is-active{background:#dce9f5;border-color:#99b9d5;color:#103a66}
+.standalone-nav-subrow .standalone-nav-link:hover,.standalone-nav-subrow .standalone-nav-link:focus-visible{background:#e4eef7;border-color:#acc6dc}
+@media(max-width:760px){.standalone-nav-subrow .standalone-nav-link{flex:1 1 auto}.standalone-nav-row .standalone-nav-link{flex:1 1 130px}}
