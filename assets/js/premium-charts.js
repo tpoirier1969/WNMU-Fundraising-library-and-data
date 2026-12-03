@@ -35,33 +35,34 @@
   }
 
   function horizontalBars(items = [], options = {}) {
-    const rows = items.filter((item) => Number.isFinite(Number(item.value)));
+    const rows = items.filter(item => item.value != null && Number.isFinite(Number(item.value)));
     if (!rows.length) return empty();
-    const width = options.width || 960;
-    const left = options.left || 260;
-    const right = options.right || 150;
-    const rowHeight = options.rowHeight || 34;
-    const top = 18;
-    const bottom = 24;
-    const height = top + bottom + rows.length * rowHeight;
-    const plotWidth = width - left - right;
-    const maxAbs = Math.max(1, ...rows.map((item) => Math.abs(Number(item.value) || 0)));
-    const formatter = options.formatter || ((value) => num(value));
+    const stack = Boolean(options.premiumCostStack);
+    const formatter = options.formatter || (value => num(value));
     const annotation = options.annotation || (() => '');
-    const rowSvg = rows.map((item, index) => {
+    const parts = item => {
       const value = Number(item.value) || 0;
-      const y = top + index * rowHeight;
-      const barWidth = Math.max(value === 0 ? 0 : 2, Math.abs(value) / maxAbs * plotWidth);
-      const cls = value < 0 ? 'premium-chart-negative' : `premium-chart-series-${index % COLORS}`;
+      const cost = Number(item.cost);
+      const net = Number(item.net);
+      const valid = stack && item.cost != null && item.net != null && Number.isFinite(cost) && cost >= 0 && Number.isFinite(net);
+      return valid
+        ? {value,cost,net,valid,total:Math.max(0,net)+cost}
+        : {value,valid:false,total:Math.abs(value)};
+    };
+    const max = Math.max(1,...rows.map(item => parts(item).total));
+    const percent = n => (Math.max(0,n) / max * 100).toFixed(5) + '%';
+    const legend = stack ? '<div class="premium-chart-legend"><span><i class="premium-chart-swatch premium-net-swatch"></i>Net retained</span><span><i class="premium-chart-swatch premium-cost-swatch"></i>Reported premium cost</span></div><p class="premium-stack-explanation">Full bar = pledged dollars when net is nonnegative. If cost exceeds pledged dollars, the bar shows the full cost and the net loss is labeled.</p>' : '';
+    const body = rows.map((item,index) => {
+      const p = parts(item);
       const note = annotation(item);
-      return `<g>
-        <title>${esc(item.label)}: ${esc(formatter(value))}${note ? ` · ${esc(note)}` : ''}</title>
-        <text class="premium-chart-label" x="${left - 10}" y="${y + 18}" text-anchor="end">${esc(short(item.label, options.labelMax || 38))}</text>
-        <rect class="${cls}" x="${left}" y="${y + 5}" width="${barWidth.toFixed(1)}" height="18" rx="4"></rect>
-        <text class="premium-chart-value" x="${left + barWidth + 8}" y="${y + 18}">${esc(formatter(value))}${note ? ` · ${esc(note)}` : ''}</text>
-      </g>`;
+      const details = [item.label,formatter(p.value),note].filter(Boolean).join(' · ');
+      const bar = p.valid
+        ? '<span class="premium-net-segment" style="width:' + percent(Math.max(0,p.net)) + '"></span><span class="premium-cost-segment" style="width:' + percent(p.cost) + '"></span>'
+        : '<span class="premium-plain-segment premium-html-series-' + (index % COLORS) + (p.value < 0 ? ' premium-html-negative' : '') + '" style="width:' + percent(Math.abs(p.value)) + '"></span>';
+      const label = p.valid ? 'Net ' + money(p.net) + ' · Cost ' + money(p.cost,2) + ' · Gross ' + money(p.net+p.cost) + (note ? ' · ' + note : '') : formatter(p.value) + (note ? ' · ' + note : '');
+      return '<div class="premium-horizontal-row" title="' + esc(details) + '"><div class="premium-horizontal-label">' + esc(item.label) + '</div><div class="premium-horizontal-track" aria-hidden="true">' + bar + '</div><div class="premium-horizontal-value">' + esc(label) + '</div></div>';
     }).join('');
-    return `<div class="premium-chart-scroll"><svg class="premium-svg-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(options.ariaLabel || 'Horizontal bar chart')}">${rowSvg}</svg></div>`;
+    return legend + '<div class="premium-horizontal-chart" role="group" aria-label="' + esc(options.ariaLabel || 'Horizontal bar chart') + '">' + body + '</div>';
   }
 
   function groupedBars(categories = [], series = [], options = {}) {
