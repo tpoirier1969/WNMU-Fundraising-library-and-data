@@ -7077,3 +7077,8 @@ body.schedule-modal-dragging *{
 .schedule-program-performance{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.8rem;line-height:1.35;border-top:1px solid #e3ecf2;padding-top:.35rem;margin-top:.15rem}
 .schedule-program-peer{display:block;color:var(--muted);font-size:.77rem;line-height:1.4;overflow-wrap:anywhere}
 .schedule-program-air-dates{white-space:normal;overflow-wrap:anywhere}
+
+/* Separate exploratory opportunities from comparable-slot recommendations. */
+.schedule-advisor-exploration{margin-top:12px;padding-top:10px;border-top:1px solid #dce7ed}
+.schedule-advisor-exploration>strong{font-size:.88rem}
+.schedule-advisor-exploration .schedule-advisor-copy{margin-top:4px}
