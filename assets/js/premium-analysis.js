@@ -481,6 +481,34 @@
     return groups;
   }
 
+  // Mutually exclusive strategy categories. Components remain descriptive metadata.
+  function premiumType(row = {}) {
+    if (row.isBundle || /bundle|multi-item/i.test(text(row.primaryCategory))) return 'Bundle';
+    const tags = orderedCompositionCategories(row.componentCategories || []);
+    if (tags.length === 1) return tags[0];
+    if (tags.length > 1) return 'Unclassified premium';
+    return 'Unspecified program premium';
+  }
+
+  function strategyGroupAnalysis(rows = [], keyFn = premiumType) {
+    return [...groupBy(rows, keyFn)].map(([label, items]) => ({
+      label, category:label, description:label,
+      ...metricSummary(items),
+      distinctPackages:new Set(items.map(row => `${row.fundraiserKey}|${normalize(row.description)}`)).size,
+      distinctTitles:new Set(items.map(row => normalize(row.programTitle)).filter(Boolean)).size,
+      fundraiserCount:new Set(items.map(row => row.fundraiserKey).filter(Boolean)).size,
+      rowsDetail:items
+    })).sort((a,b) => b.pledgedDollars - a.pledgedDollars || a.label.localeCompare(b.label));
+  }
+
+  function premiumTypeAnalysis(rows = []) {
+    return strategyGroupAnalysis(rows);
+  }
+
+  function bundleTopicAnalysis(rows = []) {
+    return strategyGroupAnalysis(rows.filter(row => premiumType(row) === 'Bundle'), row => text(row.topicPrimary) || 'Unmapped topic');
+  }
+
   function categoryAnalysis(rows = []) {
     const categories = new Map();
     rows.forEach((row) => {
@@ -972,6 +1000,9 @@
     mapPremiumToProgram,
     addMappings,
     metricSummary,
+    premiumType,
+    premiumTypeAnalysis,
+    bundleTopicAnalysis,
     categoryAnalysis,
     compositionAnalysis,
     brandScopeAnalysis,
