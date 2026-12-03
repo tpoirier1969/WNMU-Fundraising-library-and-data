@@ -281,6 +281,7 @@
     }
     @media(max-width:480px){.overview-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
+<link rel="stylesheet" href="assets/analytics-shared.css?v=0.22.294">
 <div class="analytics-root">
   <div class="analytics-workspace-intro">
     <h2>Performance Analytics</h2>
@@ -420,10 +421,11 @@
               <p id="cn">Graphs live here, not on every card.</p>
               <div id="chart"></div>
             </div>
-            <div class="panel">
-              <h3>Plain-English read</h3>
+            <div id="analysis-guidance" class="analysis-guidance-slot"></div>
+            <details class="panel analysis-findings">
+              <summary>Findings and interpretation</summary>
               <div id="read" class="read"></div>
-            </div>
+            </details>
           </div>
           <div class="panel">
             <h3 id="tt">Detail table</h3>
