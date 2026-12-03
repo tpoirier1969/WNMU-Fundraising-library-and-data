@@ -6972,3 +6972,7 @@ body.schedule-modal-dragging *{
 #home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:5px}
 @media(max-width:1100px){#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:640px){#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-button-row-main .workspace-tab{padding:7px 6px}}
+
+/* Allow operational snapshot values and descriptive labels to wrap. */
+#home-drive-summary .home-drive-summary-value,#home-drive-summary .home-drive-summary-label,#home-drive-summary .home-drive-summary-date,#home-drive-summary .home-drive-summary-coverage,.schedule-advisor-topic strong{white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:1.25}
+#home-drive-summary .home-drive-summary-head{flex-wrap:wrap}
