@@ -2950,7 +2950,7 @@ function outlierSummary(values = []) {
     if (SEASONS.includes(season)) state.season = season;
     const drives = new Set(params.getAll('analyticsDrive'));
     const keys = new Set(params.getAll('analyticsFundraiser'));
-    if (drives.size || keys.size) state.yearFilters = state.fundraiserOptions.filter(item=>{
+    if (drives.size || keys.size || params.get('analyticsScoped') === '1') state.yearFilters = state.fundraiserOptions.filter(item=>{
       const month = ({March:'03',June:'06',August:'08',December:'12'})[item.season];
       return drives.has(String(item.schedule?.id || '')) || keys.has(item.year+'-'+month);
     }).map(item=>item.key);
