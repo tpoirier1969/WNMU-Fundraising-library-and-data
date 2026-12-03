@@ -259,7 +259,7 @@
       } finally {
         scheduleAdvisorPeerCache.loadedAt = Date.now();
         scheduleAdvisorPeerCache.pending = null;
-        if (!els.scheduleProgramModal?.classList.contains('hidden') && state.selectedScheduleSlot) renderProgramPicker();
+        if (els.scheduleProgramModal && !els.scheduleProgramModal.classList.contains('hidden') && state.selectedScheduleSlot) renderProgramPicker();
       }
     })();
   }
@@ -348,12 +348,12 @@
       const heading = [peer.station_name || peer.station_code,scheduleAdvisorPeerContext(peer)].filter(Boolean).join(' · ');
       return '<span class="schedule-advisor-peer-preview"><b>'+utils.escapeHtml(heading)+'</b><span>'+utils.escapeHtml(scheduleAdvisorPeerExcerpt(peer))+'</span></span>';
     }).join('');
-    return '<div class="schedule-advisor-peer-previews"><span class="schedule-advisor-peer-label">Other stations</span>'+preview+'</div>';
+    return '<span class="schedule-advisor-peer-previews"><span class="schedule-advisor-peer-label">Other stations</span>'+preview+'</span>';
   }
 
   function scheduleAdvisorPeerReportsHtml(peers, topic) {
     if (!peers?.length) return '';
-    return '<details class="schedule-advisor-peer-reports" data-advisor-report-topic="'+utils.escapeHtml(topic)+'"><summary>View reports ('+peers.length+')</summary><div>'+peers.map(peer=>'<p>'+utils.escapeHtml(scheduleAdvisorPeerContext(peer)+' · '+scheduleAdvisorPeerLabel(peer))+'</p>').join('')+'</div></details>';
+    return '<details class="schedule-advisor-peer-reports" data-advisor-report-topic="'+utils.escapeHtml(topic)+'"><summary>View reports ('+peers.length+')</summary><div>'+peers.map(peer=>'<p>'+utils.escapeHtml([peer.season,peer.day_of_week,peer.daypart,scheduleAdvisorPeerContext(peer),scheduleAdvisorPeerLabel(peer)].filter(Boolean).join(' · '))+'</p>').join('')+'</div></details>';
   }
 
   function scheduleAdvisorTopicCard(topic,active,detail,local,peers) {
@@ -424,7 +424,7 @@
         resultHash += Number(placement?.startMinutes || 0);
         resultHash += Number(placement?.lengthMinutes || 0);
       });
-      return `${item?.id || ''}:${item?.startDate || ''}:${item?.endDate || ''}:${item?.placements?.length || 0}:${resultHash}:${(item?.placements || []).filter(Boolean).map(p=>[p.id,p.programId,p.programTitle,p.dateKey,p.startMinutes,p.lengthMinutes,p.sourceAiringHash,p.isNonPledge,p.importedFromReport,p.manualResultRecorded,scheduleAdvisorKnownDollars(p)].join('~')).join(';')}`;
+      return `${item?.id || ''}:${item?.startDate || ''}:${item?.endDate || ''}:${item?.placements?.length || 0}:${resultHash}:${(item?.placements || []).filter(Boolean).map(p=>[p.id,p.programId,p.programTitle,p.dateKey,p.startMinutes,p.lengthMinutes,p.sourceAiringHash,p.isNonPledge,p.importedFromReport,p.manualResultRecorded,canonicalScheduleBreakMode(p),isPlaceholderPlacement(p),isRegularSchedulePlacement(p),scheduleAdvisorKnownDollars(p)].join('~')).join(';')}`;
     }).join('|');
     return `${schedule?.id || ''}|${schedule?.startDate || ''}|${schedule?.endDate || ''}|${scheduleBits}`;
   }
@@ -530,13 +530,13 @@
         seen.add(key); tasks.push({slot,key});
       }
     }
-    const job = {cache};
+    const job = {cache, scheduleRows:state.schedules, placements:schedule.placements};
     scheduleAdvisorPreload = job;
     const idle = fn => typeof window.requestIdleCallback==='function'
       ? window.requestIdleCallback(fn,{timeout:750})
       : window.setTimeout(fn,60);
     function next() {
-      if (scheduleAdvisorPreload !== job || cachedScheduleAdvisorEvidence !== cache || cache.rows !== state.rawRows || getActiveSchedule()?.id !== schedule.id || state.activeWorkspace !== 'scheduling') {
+      if (scheduleAdvisorPreload !== job || cachedScheduleAdvisorEvidence !== cache || cache.rows !== state.rawRows || job.scheduleRows !== state.schedules || getActiveSchedule()?.id !== schedule.id || getActiveSchedule()?.placements !== job.placements || state.activeWorkspace !== 'scheduling') {
         if (scheduleAdvisorPreload === job) scheduleAdvisorPreload = null;
         return;
       }
@@ -5464,10 +5464,14 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function syncPlanningControls(schedule = {}, slot = {}, currentPlacement = null, editable = false, advisorEvidence = null) {
     const host = document.getElementById('schedule-placeholder-controls');
     if (!host) return;
+    const scope = [schedule.id,slot.dateKey,slot.minutes].join('|');
+    const expanded = new Set(host.dataset.advisorReportScope === scope ? [...host.querySelectorAll('details[data-advisor-report-topic][open]')].map(node=>node.dataset.advisorReportTopic) : []);
+    host.dataset.advisorReportScope = scope;
     host.innerHTML = renderScheduleAdvisorPanel(schedule, slot, currentPlacement, advisorEvidence)
       + renderFundraisingWindowControls(schedule, slot, editable)
       + renderPlaceholderControls(currentPlacement, editable)
       + renderRegularScheduleControls(currentPlacement, editable);
+    host.querySelectorAll('details[data-advisor-report-topic]').forEach(node=>{if (expanded.has(node.dataset.advisorReportTopic)) node.open = true;});
   }
 
   function placementHasConfirmedImportedResult(placement = {}) {
