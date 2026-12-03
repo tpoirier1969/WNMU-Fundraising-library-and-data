@@ -4204,6 +4204,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       setup.dataset.activeId = String(schedule?.id || '');
       setup.open = !schedule;
     }
+    const financeWarning = document.getElementById('schedule-finance-warning');
+    if (financeWarning) {
+      const mismatch = imported > 0 && Math.abs(diff) >= 0.01;
+      financeWarning.hidden = !mismatch;
+      financeWarning.textContent = mismatch ? 'Import difference: ' + utils.formatMoney(diff) : '';
+    }
     const builderTitle = document.getElementById('schedule-builder-title');
     if (builderTitle) builderTitle.textContent = working.title || state.scheduleDraft.title || 'New fundraiser';
     [['schedule-performance-report','reports.html?report=fundraiser&fundraiser='],['schedule-strategy-report','programming-strategy.html?fundraiser=']].forEach(([id,prefix]) => {
