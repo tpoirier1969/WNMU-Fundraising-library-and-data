@@ -1699,40 +1699,29 @@
       { label: 'YTD Mail $', value: utils.formatMoney(ytd.mail) },
       { label: 'YTD Goal Diff', value: utils.formatMoney(ytdGoalDifference), tone: goalDifferenceTone(ytdGoalDifference) }
     ];
-    const ytdOpen = Boolean(box.querySelector('.snapshot-ytd')?.open);
-    const breakdownOpen = Boolean(box.querySelector('.snapshot-breakdown')?.open);
+    const financialOpen = box.querySelector('.snapshot-financial')?.open ?? true;
+    const cards = items => items.map(item => `
+      <div class="home-drive-summary-card ${item.tone ? 'goal-difference-card goal-difference-'+item.tone : ''}">
+        <div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div>
+        <div class="home-drive-summary-value ${item.tone ? 'goal-difference-value goal-difference-'+item.tone : ''}">${utils.escapeHtml(item.value)}</div>
+      </div>`).join('');
+    const ordered = ['Goal','Total Raised $','Difference','Pledges','Broadcast $','Non-Specific $','Online $','Mail $'].map(label=>values.find(item=>item.label===label)).filter(Boolean);
     box.innerHTML = `
-      <div class="home-drive-summary-head">
-        <div class="home-drive-summary-title-wrap">
-          <div class="home-drive-summary-title-line">
+      <details class="snapshot-financial" ${financialOpen ? 'open' : ''}>
+        <summary class="snapshot-financial-summary">
+          <strong>Financial</strong>
+          <span class="snapshot-financial-brief">${utils.escapeHtml(driveTitle)} · ${utils.escapeHtml(utils.formatMoney(scheduleGrandTotal(schedule)))} raised · YTD ${utils.escapeHtml(utils.formatMoney(ytd.total))}</span>
+        </summary>
+        <div class="home-drive-summary-head">
+          <div class="home-drive-summary-title-wrap"><div class="home-drive-summary-title-line">
             <span class="home-drive-summary-title">${utils.escapeHtml(driveTitle)}</span>
             <span class="home-drive-summary-coverage ${updateStats.loading ? 'loading' : ''}">${utils.escapeHtml(updateStats.label)}</span>
-          </div>
+          </div></div>
+          <div class="home-drive-summary-date">${utils.escapeHtml(utils.formatDate(schedule.startDate))} – ${utils.escapeHtml(utils.formatDate(schedule.endDate))}</div>
         </div>
-        <div class="home-drive-summary-date">${utils.escapeHtml(utils.formatDate(schedule.startDate))} – ${utils.escapeHtml(utils.formatDate(schedule.endDate))}</div>
-      </div>
-      <div class="home-drive-summary-grid">
-        ${['Goal','Total Raised $','Difference','Pledges'].map((label) => values.find((item) => item.label === label)).filter(Boolean).map((item) => `
-          <div class="home-drive-summary-card ${item.tone ? `goal-difference-card goal-difference-${item.tone}` : ''}">
-            <div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div>
-            <div class="home-drive-summary-value ${item.tone ? `goal-difference-value goal-difference-${item.tone}` : ''}">${utils.escapeHtml(item.value)}</div>
-          </div>
-        `).join('')}
-      </div>
-      <details class="snapshot-breakdown" ${breakdownOpen ? 'open' : ''}>
-        <summary>Broadcast, online, mail &amp; non-specific</summary>
-        <div class="home-drive-summary-grid">${['Broadcast $','Non-Specific $','Online $','Mail $'].map(label=>values.find(item=>item.label===label)).filter(Boolean).map(item=>`<div class="home-drive-summary-card"><div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div><div class="home-drive-summary-value">${utils.escapeHtml(item.value)}</div></div>`).join('')}</div>
-      </details>
-      <details class="snapshot-ytd" ${ytdOpen ? 'open' : ''}>
-        <summary>Year to date — ${utils.escapeHtml(ytd.year)} · ${utils.escapeHtml(utils.formatCount(ytd.count))} fundraiser${ytd.count === 1 ? '' : 's'}</summary>
-      <div class="home-drive-summary-grid home-drive-summary-ytd-grid">
-        ${ytdValues.map((item) => `
-          <div class="home-drive-summary-card home-drive-summary-ytd-card ${item.tone ? `goal-difference-card goal-difference-${item.tone}` : ''}">
-            <div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div>
-            <div class="home-drive-summary-value ${item.tone ? `goal-difference-value goal-difference-${item.tone}` : ''}">${utils.escapeHtml(item.value)}</div>
-          </div>
-        `).join('')}
-      </div>
+        <div class="home-drive-summary-grid">${cards(ordered)}</div>
+        <div class="home-drive-summary-section-head"><strong>Year to date — ${utils.escapeHtml(ytd.year)}</strong><span>${utils.escapeHtml(utils.formatCount(ytd.count))} fundraiser${ytd.count === 1 ? '' : 's'}</span></div>
+        <div class="home-drive-summary-grid home-drive-summary-ytd-grid">${cards([{label:'YTD Goal',value:utils.formatMoney(ytd.goal)},...ytdValues])}</div>
       </details>
     `;
     box.classList.remove('hidden');
