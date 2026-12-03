@@ -64,7 +64,7 @@
             <span class="version-pill" id="version-flag">v…</span>
           </div>
           <div class="status-line" id="config-status">Checking configuration…</div>
-          <div class="build-meta hidden" id="build-meta"></div>
+
         </div>
       </div>
       <div class="topbar-actions">
@@ -122,7 +122,6 @@
         <span class="workspace-subtab active" aria-current="page">Pledge Report Imports</span>
         <a class="workspace-subtab hidden" data-admin-only="true" href="reports.html?report=preflight">Data Health</a>
       </nav>
-      <div id="home-drive-summary" class="home-drive-summary hidden" aria-live="polite"></div>
     </section>
 
     <section class="workspace-pane" data-workspace-pane="library">
@@ -277,6 +276,7 @@
             <div id="schedule-list" class="schedule-list hidden" aria-hidden="true"></div>
           </section>
 
+          <div id="home-drive-summary" class="home-drive-summary hidden" aria-live="polite"></div>
           <section class="schedule-builder-card">
             <div class="schedule-builder-head schedule-builder-head-compact">
               <div class="schedule-builder-title-inline">
@@ -570,6 +570,10 @@
 
     <section class="workspace-pane hidden" data-workspace-pane="imports">
       <section class="import-shell">
+        <details class="system-diagnostics"><summary>System status &amp; library data</summary>
+          <div id="data-system-status" class="status-line">Checking configuration…</div>
+          <div class="build-meta hidden" id="build-meta"></div>
+        </details>
         <section class="import-toolbar-card performance-card">
           <div class="performance-card-head">
             <div>
