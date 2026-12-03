@@ -38,6 +38,8 @@
     const rows = items.filter(item => item.value != null && Number.isFinite(Number(item.value)));
     if (!rows.length) return empty();
     const stack = Boolean(options.premiumCostStack);
+    const perPledge = Boolean(options.perPledge);
+    const unit = perPledge ? ' / pledge' : '';
     const formatter = options.formatter || (value => num(value));
     const annotation = options.annotation || (() => '');
     const parts = item => {
@@ -51,7 +53,7 @@
     };
     const max = Math.max(1,...rows.map(item => parts(item).total));
     const percent = n => (Math.max(0,n) / max * 100).toFixed(5) + '%';
-    const legend = stack ? '<div class="premium-chart-legend"><span><i class="premium-chart-swatch premium-net-swatch"></i>Net retained</span><span><i class="premium-chart-swatch premium-cost-swatch"></i>Reported premium cost</span></div><p class="premium-stack-explanation">Full bar = pledged dollars when net is nonnegative. If cost exceeds pledged dollars, the bar shows the full cost and the net loss is labeled.</p>' : '';
+    const legend = stack ? '<div class="premium-chart-legend"><span><i class="premium-chart-swatch premium-net-swatch"></i>Net retained</span><span><i class="premium-chart-swatch premium-cost-swatch"></i>Reported premium cost</span></div><p class="premium-stack-explanation">Full bar = ' + (perPledge ? 'average pledged dollars per pledge' : 'pledged dollars') + ' when net is nonnegative. If cost exceeds pledged dollars, the bar shows the full cost and the net loss is labeled.</p>' : '';
     const body = rows.map((item,index) => {
       const p = parts(item);
       const note = annotation(item);
@@ -59,7 +61,7 @@
       const bar = p.valid
         ? '<span class="premium-net-segment" style="width:' + percent(Math.max(0,p.net)) + '"></span><span class="premium-cost-segment" style="width:' + percent(p.cost) + '"></span>'
         : '<span class="premium-plain-segment premium-html-series-' + (index % COLORS) + (p.value < 0 ? ' premium-html-negative' : '') + '" style="width:' + percent(Math.abs(p.value)) + '"></span>';
-      const label = p.valid ? 'Net ' + money(p.net) + ' · Cost ' + money(p.cost,2) + ' · Gross ' + money(p.net+p.cost) + (note ? ' · ' + note : '') : formatter(p.value) + (note ? ' · ' + note : '');
+      const label = p.valid ? 'Net' + unit + ' ' + money(p.net,perPledge?2:0) + ' · Cost' + unit + ' ' + money(p.cost,2) + ' · Gross' + unit + ' ' + money(p.net+p.cost,perPledge?2:0) + (note ? ' · ' + note : '') : formatter(p.value) + (note ? ' · ' + note : '');
       return '<div class="premium-horizontal-row" title="' + esc(details) + '"><div class="premium-horizontal-label">' + esc(item.label) + '</div><div class="premium-horizontal-track" aria-hidden="true">' + bar + '</div><div class="premium-horizontal-value">' + esc(label) + '</div></div>';
     }).join('');
     return legend + '<div class="premium-horizontal-chart" role="group" aria-label="' + esc(options.ariaLabel || 'Horizontal bar chart') + '">' + body + '</div>';
