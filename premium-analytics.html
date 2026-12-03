@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Premium Analytics · WNMU-TV PBS</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
-  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.291">
+  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.293">
   <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.286">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="config.js"></script>
   <script defer src="assets/js/standalone-navigation.js?v=0.22.286"></script>
   <script defer src="assets/js/one-sheet-analysis.js?v=0.22.194"></script>
-  <script defer src="assets/js/premium-analysis.js?v=0.22.292"></script>
+  <script defer src="assets/js/premium-analysis.js?v=0.22.293"></script>
   <script defer src="assets/js/premium-historical-evidence.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-data.js?v=0.22.292"></script>
   <script defer src="assets/js/premium-evidence-ui.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-chart-analysis.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-charts.js?v=0.22.291"></script>
-  <script defer src="assets/js/premium-analytics.js?v=0.22.292"></script>
-  <script defer src="assets/js/premium-visuals.js?v=0.22.291"></script>
+  <script defer src="assets/js/premium-analytics.js?v=0.22.293"></script>
+  <script defer src="assets/js/premium-visuals.js?v=0.22.293"></script>
   <script defer src="assets/js/premium-impact-ui.js?v=0.22.194"></script>
   <style>
     .premium-view-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -46,7 +46,7 @@
         <div id="premium-status" class="premium-status">Checking administrator access…</div></section>
       <div id="premium-visual-dashboard">
         <div data-premium-pane="economics" ><section class="premium-section"><h2>Overview</h2><p>The exact selectable package is the accounting unit. Components such as DVD, book, mug or blanket are analytical tags and never receive duplicated revenue.</p><div id="premium-overview"></div></section><section class="premium-section"><h2>Fundraiser premium economics</h2><p>Compares premium-taking behavior and premium expense drive by drive.</p><div id="premium-fundraiser-table"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Net with premium-cost burden</h3><p>Blue shows net income; amber shows reported premium cost. The labels show dollar amounts and cost percentage.</p></div></div>
+            <div class="premium-chart-card-head"><div><h3>Net and cost by premium type</h3><p>Blue shows net income; amber shows reported premium cost. The labels show dollar amounts and cost percentage.</p></div></div>
             <div id="premium-efficiency-chart"></div>
           </article>
 <article class="premium-chart-card">
@@ -55,7 +55,7 @@
           </article>
 <article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
-              <div><h3>Fundraiser premium mix over time</h3><p>Stacked by normalized package composition.</p></div>
+              <div><h3>Fundraiser premium mix over time</h3><p>Stacked by mutually exclusive premium type.</p></div>
               <label class="premium-chart-control"><span>Value</span><select id="premium-mix-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="cost">Premium cost</option></select></label>
             </div>
             <div id="premium-mix-chart"></div>
@@ -69,10 +69,13 @@
             <div id="premium-brand-pie-chart"></div>
           </article></div></section><section class="premium-section"><h2>Brand / source scope</h2><p>Breaks premiums into WNMU/local, PBS/national, program/title, and unclassified groups. Unclear items stay unclassified rather than being guessed.</p><div id="premium-brand-table"></div></section></div>
         <div data-premium-pane="performance" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
-            <div class="premium-chart-card-head"><div><h3>Premium Workhorses · Top 5</h3><p>Which exact premiums combine strong net dollars with broad donor response?</p></div></div>
+            <div class="premium-chart-card-head"><div><h3>Leading premium types · Top 5</h3><p>Which types combine net dollars and pledge volume?</p></div></div>
             <div id="premium-workhorse-list"></div>
           </article>
-<article class="premium-chart-card premium-chart-card-wide">
+</div></section><section class="premium-section"><h2>Premium type performance</h2><p>Every selectable package counts once; a bundle is one premium type regardless of its contents.</p><div class="premium-grid-two"><div id="premium-category-chart"></div><div id="premium-category-table"></div></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Bundle economics by topic</h3><p>Compare bundles associated with different programming topics.</p></div></div>
+            <div id="premium-composition-net-chart"></div>
+          </article></div></section><section class="premium-section"><h2>Bundles by topic</h2><p>Topic assignments use the existing historical evidence and program mappings. Unmapped bundles remain separate.</p><div id="premium-composition-table"></div></section><details class="premium-section premium-detail-lookup"><summary>Exact premium lookup</summary><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
               <div><h3>Exact premium ranking</h3><p>Rank individual premium offers. Net and pledged-dollar views show net retained and reported cost in the same bar.</p></div>
               <div class="premium-chart-control-row">
@@ -81,13 +84,10 @@
               </div>
             </div>
             <div id="premium-exact-ranking-chart"></div>
-          </article></div></section><section class="premium-section"><h2>Exact premium packages</h2><p>One row per actual premium/package identity across the selected fundraiser history, with its normalized package composition alongside it.</p><div id="premium-package-table"></div></section><section class="premium-section"><h2>Category trends</h2><p>Looks at the component types inside premiums, such as DVD, CD, book, drinkware, or apparel. Bundle is not treated as a category here.</p><div class="premium-grid-two"><div id="premium-category-chart"></div><div id="premium-category-table"></div></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Net after premium by package composition</h3><p>Compares recurring recipes such as DVD + CD + Book.</p></div></div>
-            <div id="premium-composition-net-chart"></div>
-          </article></div></section><section class="premium-section"><h2>Package composition trends</h2><p>Groups different titles that use the same package recipe, such as DVD + CD + Book, while keeping each named premium separate for accounting.</p><div id="premium-composition-table"></div></section></div>
+          </article></div><section class="premium-section"><h2>Exact premium packages</h2><p>One row per actual premium/package identity across the selected fundraiser history, with its normalized package composition alongside it.</p><div id="premium-package-table"></div></section></details></div>
         <div data-premium-pane="relationships" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
-              <div><h3>Topic × package composition heat map</h3><p>Looks for combinations that repeatedly produce strong results.</p></div>
+              <div><h3>Topic × premium type heat map</h3><p>Looks for combinations that repeatedly produce strong results.</p></div>
               <label class="premium-chart-control"><span>Value</span><select id="premium-heatmap-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="average">Average pledge</option><option value="costPercent">Premium cost %</option></select></label>
             </div>
             <div id="premium-topic-composition-heatmap"></div>
