@@ -5004,6 +5004,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
 
   function renderScheduledProgramDetails() {
     const schedule = getActiveSchedule();
+    const scheduleKey = schedule ? scheduleUndoKey(schedule) : '';
+    const detailsHost = els.scheduleProgramDetails;
+    const expandedProgramIds = new Set(detailsHost.dataset.scheduleDetailScope === scheduleKey
+      ? [...detailsHost.querySelectorAll('details[data-scheduled-detail-card][open]')].map((card) => card.dataset.scheduledDetailCard)
+      : []);
+    detailsHost.dataset.scheduleDetailScope = scheduleKey;
     if (schedule) void ensureScheduleBroadcastTotal(schedule);
     const fundraiserSummaryHtml = (() => {
       if (!schedule) return '';
@@ -5090,15 +5096,15 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       if (cache?.error) breakHtml = `<div class="scheduled-program-note">Break detail unavailable: ${utils.escapeHtml(cache.error.message || 'load failed')}</div>`;
       else if (cache?.loaded) breakHtml = timingSummaryHtml(cache.detail);
       return `
-        <article class="scheduled-program-card compact-program-card scheduled-program-card-collapsed" data-scheduled-detail-card>
-          <div class="scheduled-program-summary-row">
-            <div class="scheduled-program-title-wrap">
-              ${renderProgramTitleLink(programId, derive.title(displayRow) || occurrences[0].programTitle, { className: 'schedule-card-title-link' })}
-              <div class="scheduled-program-meta-inline">${metaBits.map((bit) => `<span>${utils.escapeHtml(bit)}</span>`).join('<span class="meta-dot">•</span>')}</div>
-            </div>
-            <button type="button" class="ghost scheduled-program-expand-button" data-scheduled-card-toggle aria-expanded="false">Details</button>
-          </div>
-          <div class="scheduled-program-line scheduled-program-line-bottom scheduled-program-expanded-detail" hidden>
+        <details class="scheduled-program-card compact-program-card scheduled-program-card-collapsed" data-scheduled-detail-card="${utils.escapeHtml(programId)}"${expandedProgramIds.has(programId) ? ' open' : ''}>
+          <summary class="scheduled-program-summary-row">
+            <span class="scheduled-program-title-wrap">
+              <strong class="scheduled-program-accordion-title">${utils.escapeHtml(derive.title(displayRow) || occurrences[0].programTitle || 'Untitled program')}</strong>
+              <span class="scheduled-program-meta-inline">${metaBits.map((bit) => `<span>${utils.escapeHtml(bit)}</span>`).join('<span class="meta-dot">•</span>')}</span>
+            </span>
+            ${renderProgramTitleLink(programId, derive.title(displayRow) || occurrences[0].programTitle, { className: 'schedule-card-title-link scheduled-program-library-link', html: '<span>Library</span>', titleAttr: 'Open program in library' })}
+          </summary>
+          <div class="scheduled-program-line scheduled-program-line-bottom scheduled-program-expanded-detail">
             <div class="scheduled-data-chunk"><span class="mini-label inline">Distributor</span><span>${utils.escapeHtml(derive.distributor(displayRow) || '—')}</span></div>
             <div class="scheduled-data-chunk"><span class="mini-label inline">Historical Total Raised</span><span>${utils.escapeHtml(historicalTotalDisplay)}</span></div>
             <div class="scheduled-data-chunk"><span class="mini-label inline">Historical Avg / Fundraiser</span><span>${utils.escapeHtml(historicalAvgDisplay)}</span>${historicalAiringHtml}</div>
@@ -5106,7 +5112,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
             <div class="scheduled-data-chunk scheduled-occurrence-chunk"><span class="mini-label inline">Breaks in ProTrack</span><div class="scheduled-occurrence-list">${scheduledRows}</div></div>
             <div class="scheduled-data-chunk scheduled-break-detail-chunk"><span class="mini-label inline">Break Detail</span>${breakHtml}</div>
           </div>
-        </article>
+        </details>
       `;
     }).join('');
   }
@@ -7713,20 +7719,6 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.scheduleMobileDailyRundownButton?.addEventListener('click', openDailyRundown);
     els.schedulePrintCalendarButton?.addEventListener('click', openPrintCalendar);
     els.scheduleMobilePrintCalendarButton?.addEventListener('click', openPrintCalendar);
-    els.scheduleProgramDetails?.addEventListener('click', (event) => {
-      const toggle = event.target.closest('[data-scheduled-card-toggle]');
-      if (!toggle) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const card = toggle.closest('[data-scheduled-detail-card]');
-      const detail = card?.querySelector('.scheduled-program-expanded-detail');
-      if (!card || !detail) return;
-      const nextExpanded = detail.hasAttribute('hidden');
-      detail.toggleAttribute('hidden', !nextExpanded);
-      card.classList.toggle('expanded', nextExpanded);
-      toggle.textContent = nextExpanded ? 'Hide' : 'Details';
-      toggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
-    });
     els.scheduleProgramDetails?.addEventListener('change', (event) => {
       const breakBox = event.target.closest('[data-break-info-placement-id]');
       if (breakBox) { toggleBreakInfoComplete(breakBox.dataset.breakInfoPlacementId, breakBox.checked); return; }
