@@ -13,10 +13,12 @@
     const selectId = mode === 'report' ? '#premium-report-fundraiser' : '#premium-fundraiser-filter';
     const key = $(selectId)?.value || 'all';
     if (key === 'all') return full;
-    const imports = full.imports.filter((item) => item.fundraiser?.key === key);
+    const linkedKeys = new Set(new URLSearchParams(window.location.search).getAll('fundraiserKey'));
+    const matches = candidate => key === '__linked__' ? linkedKeys.has(candidate) : candidate === key;
+    const imports = full.imports.filter((item) => matches(item.fundraiser?.key));
     const flat = A.flattenImports(imports);
-    const mappedRows = full.mappedRows.filter((row) => row.fundraiserKey === key);
-    const performanceRows = full.performanceRows.filter((row) => row.fundraiserKey === key);
+    const mappedRows = full.mappedRows.filter((row) => matches(row.fundraiserKey));
+    const performanceRows = full.performanceRows.filter((row) => matches(row.fundraiserKey));
     return {
       ...full,
       imports,
