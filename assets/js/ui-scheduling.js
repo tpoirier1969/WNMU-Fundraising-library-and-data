@@ -551,16 +551,17 @@
     return {evidenceTier,rawScore,baseRate,contextualRate,contextSamples,currentUses,samples:stats?.samples||0,estimates:stats?.estimates||0,excluded:stats?.excluded||0,dates:[...(stats?.dates||[])],comparableDates:[...(stats?.comparableDates||[])],comparableModes:[...(stats?.comparableModes||[])],titlePeers,relatedTitlePeers,topicPeers:peers.filter(p=>!titlePeers.includes(p)),drives:stats?.drives?.size||0};
   }
 
-  function scheduleAdvisorProgramPerformanceHtml(fit,row) {
+  function scheduleAdvisorProgramPerformanceHtml(fit,row,section = 'summary') {
     if (!fit) return '';
     const rate = value => value===null?'Not available':utils.formatMoney(value)+'/hr';
     const historical = fit.samples ? rate(fit.baseRate)+' · '+fit.samples+' airings' : fit.excluded||scheduleEntryHasAired(row)?'No usable timed results':state.scheduleAiringHistoryLoaded && state.scheduleImportedAiringsLoadedAt && !airDatesForScheduleRow(row).length?'No known historical airings':'No usable timed results / history incomplete';
     const context = fit.contextSamples ? rate(fit.contextualRate)+' · '+fit.contextSamples+' comparable airing(s), '+fit.drives+' fundraiser(s)'+(fit.contextSamples<2 || fit.drives<2?' · limited evidence':'') : 'No comparable WNMU results';
+    if (section === 'summary') return '<div class="schedule-program-performance"><span><strong>WNMU historical average:</strong> '+utils.escapeHtml(historical)+'</span><span><strong>Comparable slot:</strong> '+utils.escapeHtml(context)+'</span></div>';
     const caveats = [fit.estimates?fit.estimates+' estimated runtime(s)':'',fit.excluded?fit.excluded+' questionable runtime(s) excluded':'',fit.comparableModes?.length?'Comparable fundraising modes: '+fit.comparableModes.join(', '):''].filter(Boolean);
     const peerHtml = fit.titlePeers.map(p=>'<span class="schedule-program-peer"><strong>External title evidence:</strong> '+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join('');
     const relatedHtml=(fit.relatedTitlePeers||[]).map(p=>'<span class="schedule-program-peer"><strong>External experiment — different season or weekday:</strong> '+utils.escapeHtml([p.season,p.day_of_week,p.daypart||'timed result',scheduleAdvisorPeerLabel(p)].filter(Boolean).join(' · '))+'</span>').join('');
     const topicHtml = fit.topicPeers.length?'<span class="schedule-program-peer">External topic evidence: '+utils.escapeHtml([...new Set(fit.topicPeers.map(p=>p.station_name||p.station_code))].join(', '))+' (not title-specific)</span>':'';
-    return '<div class="schedule-program-performance"><span><strong>WNMU historical average:</strong> '+utils.escapeHtml(historical)+'</span><span><strong>Comparable slot:</strong> '+utils.escapeHtml(context)+'</span><span><strong>Uses this fundraiser:</strong> '+fit.currentUses+'</span></div>'+(fit.comparableDates?.length?'<span class="schedule-program-fit-note">Comparable dates: '+utils.escapeHtml(fit.comparableDates.sort().reverse().map(d=>utils.formatDate(d,d)).join(', '))+'</span>':'')+(caveats.length?'<span class="schedule-program-fit-note">'+utils.escapeHtml(caveats.join(' · '))+'</span>':'')+peerHtml+topicHtml+relatedHtml;
+    return (fit.comparableDates?.length?'<span class="schedule-program-fit-note">Comparable dates: '+utils.escapeHtml(fit.comparableDates.sort().reverse().map(d=>utils.formatDate(d,d)).join(', '))+'</span>':'')+(caveats.length?'<span class="schedule-program-fit-note">'+utils.escapeHtml(caveats.join(' · '))+'</span>':'')+peerHtml+topicHtml+relatedHtml;
   }
 
   function renderScheduleAdvisorPanel(schedule = {}, slot = {}, currentPlacement = null, evidence = null) {
@@ -5569,15 +5570,17 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         const description = utils.normalizeText(derive.description(row));
         const descriptionHtml = '<span class="schedule-program-description">'+utils.escapeHtml(description || 'No description in library.')+'</span>';
         const performanceHtml = !isNonPledge ? scheduleAdvisorProgramPerformanceHtml(fit,row) : '';
+        const performanceNotesHtml = !isNonPledge ? scheduleAdvisorProgramPerformanceHtml(fit,row,'notes') : '';
         return `
           <article class="schedule-program-match ${rights.ok ? '' : 'blocked'} ${isNonPledge ? 'external' : ''}">
             <div class="schedule-program-match-main" data-program-open-id="${utils.escapeHtml(programLookupId)}" tabindex="0" role="button">
               <div class="schedule-match-title-row"><strong class="schedule-match-title">${utils.escapeHtml(derive.title(row) || 'Untitled program')}</strong></div>
               <span class="schedule-program-match-meta">${utils.escapeHtml(runtimeLabel)} · ${utils.escapeHtml(derive.nola(row) || 'No NOLA')} · ${utils.escapeHtml(topicText)}</span>
               <span class="schedule-program-rights">Rights: ${utils.escapeHtml(rightsBegin)} → ${utils.escapeHtml(rightsEnd)}</span>
+              ${performanceHtml}
               <span class="schedule-program-air-dates">${utils.escapeHtml(airDatesText)}</span>
               ${descriptionHtml}
-              ${performanceHtml}
+              ${performanceNotesHtml}
               ${rights.ok ? '' : `<span class="schedule-program-warning">Not available on ${utils.escapeHtml(utils.formatDate(slot.dateKey))}</span>`}
             </div>
             <div class="schedule-program-match-actions">
