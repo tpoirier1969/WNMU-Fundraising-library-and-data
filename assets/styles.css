@@ -6936,3 +6936,12 @@ body.schedule-modal-dragging *{
   user-select:none !important;
 }
 
+
+/* Consolidated workspace navigation */
+.workspace-subnav{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin-top:10px;padding-top:9px;border-top:1px solid var(--border)}
+.workspace-subnav.hidden,.workspace-subnav .hidden{display:none!important}
+.workspace-subtab{display:inline-flex;align-items:center;justify-content:center;padding:7px 13px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--pbs-blue-dark);font:inherit;font-size:.88rem;font-weight:750;text-decoration:none;cursor:pointer;text-align:center}
+.workspace-subtab:hover,.workspace-subtab:focus-visible{background:#e4eef7;border-color:#acc6dc}
+.workspace-subtab.active{background:#dce9f5;border-color:#99b9d5;color:#103a66}
+.workspace-button-row-main .workspace-tab{min-width:0;padding:9px 18px;box-shadow:none}
+@media(max-width:760px){.workspace-button-row-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.workspace-button-row-main .workspace-tab{width:100%;padding:9px 6px;font-size:.9rem}.workspace-subnav{justify-content:flex-start}.workspace-subtab{flex:1 1 auto}}
