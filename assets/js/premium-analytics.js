@@ -146,6 +146,7 @@
 
   function renderQuality(s) {
     const q = s.mappingQuality;
+    const quarantined = s.quarantinedImports || [];
     const issues = s.mappedRows.filter((r)=>r.issues?.length);
     const unmapped = s.mappedRows.filter((r)=>r.mappingConfidence==='Unmapped');
     $('#premium-quality').innerHTML = `<div class="premium-quality-grid">
@@ -154,6 +155,7 @@
       <article><strong>${num(q['Strongly inferred']||0)}</strong><span>Strongly inferred</span></article>
       <article><strong>${num(q.Unmapped||0)}</strong><span>Unmapped</span></article>
     </div>
+    ${quarantined.length ? `<p class="premium-note"><strong>${quarantined.length} invalid import(s) excluded from all financial analyses.</strong> The original browser-stored records are retained for recovery. Import the original JSON file using Verified offer evidence if it is not already loaded. ${esc(quarantined.map(item => item.fundraiser?.label || 'Unknown source').join('; '))}</p>` : ''}
     ${issues.length ? `<p class="premium-note"><strong>${issues.length}</strong> exact premium rows have source-data warnings: ${esc([...new Set(issues.flatMap((r)=>r.issues))].join('; '))}.</p>` : '<p class="premium-note">No source-data warnings in the currently selected exact-premium rows.</p>'}
     ${unmapped.length ? table(['Unmapped exact premium','Fundraiser','Categories','Pledges','Pledged'], unmapped.map((r)=>`<tr><td><strong>${esc(r.description)}</strong></td><td>${esc(r.fundraiserLabel)}</td><td>${esc((r.componentCategories||[]).join(', '))}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td></tr>`), {minWidth:800}) : ''}`;
   }
@@ -191,7 +193,8 @@
       setStatus('Loading Program Library and fundraiser analytics…');
       await D.loadExistingAnalytics();
       render();
-      setStatus(D.state.imports.length ? 'Premium analytics ready.' : 'Import the eight premium-cost reports to start the proof of concept.', D.state.imports.length ? 'good' : 'warn');
+      const excluded = D.state.quarantinedImports.length;
+      setStatus(excluded ? `Premium analytics ready. ${excluded} invalid import(s) excluded; see Data Management.` : D.state.imports.length ? 'Premium analytics ready.' : 'Import premium-cost reports to begin.', excluded || !D.state.imports.length ? 'warn' : 'good');
 
       $('#premium-file-input')?.addEventListener('change', async (event) => {
         const files = [...(event.target.files || [])];
