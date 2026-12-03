@@ -7082,3 +7082,18 @@ body.schedule-modal-dragging *{
 .schedule-advisor-exploration{margin-top:12px;padding-top:10px;border-top:1px solid #dce7ed}
 .schedule-advisor-exploration>strong{font-size:.88rem}
 .schedule-advisor-exploration .schedule-advisor-copy{margin-top:4px}
+
+/* Compact scheduler topic cards; report disclosure is a sibling of the topic button. */
+.schedule-advisor-card{min-width:0;border:1px solid rgba(39,88,124,.22);border-radius:10px;background:#fff;overflow:hidden}
+.schedule-advisor-card:hover{border-color:rgba(39,88,124,.55)}
+.schedule-advisor-card.active{border-color:#2f6f98;box-shadow:inset 0 0 0 1px #2f6f98;background:rgba(232,244,251,.95)}
+.schedule-advisor-card .schedule-advisor-topic{width:100%;border:0;border-radius:9px;background:transparent;box-shadow:none}
+.schedule-advisor-card .schedule-advisor-topic:focus-visible{outline:2px solid #2f6f98;outline-offset:-3px}
+.schedule-advisor-card .schedule-advisor-peer-previews{display:grid;gap:.32rem;border-top:1px solid #e3ecf2;margin-top:.16rem;padding-top:.3rem}
+.schedule-advisor-card .schedule-advisor-peer-label{font-weight:700;color:inherit}
+.schedule-advisor-card .schedule-advisor-peer-preview{display:grid;gap:.1rem;overflow-wrap:anywhere}
+.schedule-advisor-card .schedule-advisor-peer-preview b{font-weight:650;line-height:1.3}
+.schedule-advisor-card .schedule-advisor-peer-reports{margin:0 .7rem .45rem;padding-top:.3rem;border-top:1px solid #e3ecf2;font-size:.72rem;line-height:1.4;color:var(--muted,#66727c)}
+.schedule-advisor-card .schedule-advisor-peer-reports summary{cursor:pointer;font-weight:650;color:#2f6f98}
+.schedule-advisor-card .schedule-advisor-peer-reports p{margin:.4rem 0;padding:.3rem 0;border-bottom:1px solid #e3ecf2;overflow-wrap:anywhere}
+.schedule-advisor-card .schedule-advisor-peer-reports p:last-child{border-bottom:0;margin-bottom:0}
