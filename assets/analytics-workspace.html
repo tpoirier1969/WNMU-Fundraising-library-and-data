@@ -204,35 +204,58 @@
     .analytics-workspace-intro h2 { margin: 2px 0 4px; }
     .analytics-workspace-intro p { margin: 0; }
 
+    /* Grouped analytics navigation and compact, context-aware filters. */
+    .analytics-workspace-intro{padding:5px 2px;margin:0 0 6px;background:none;border:0}
+    .analytics-workspace-intro h2{font-size:1.25rem;margin:0}
+    .question-picker{padding:8px 10px;margin-bottom:8px}
+    .analysis-categories,.analysis-views{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .analysis-category,.analysis-view{border-radius:7px;font-size:.9rem;padding:7px 12px;font-weight:750}
+    .analysis-category.active{background:#103a66;color:white;border-color:#103a66}
+    .analysis-views{border-top:1px solid var(--line);padding-top:7px;margin-top:7px}
+    .analysis-view{background:transparent;border-color:transparent}
+    .analysis-view.active{background:#e3f0f5;border-color:#b5d1de;color:#103a66}
+    .filter-panels{display:block;margin-bottom:8px}
+    .compact-filter-card{padding:9px 11px;background:white}
+    .compact-filter-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
+    .compact-filter-grid{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;flex:1 1 auto}
+    .compact-filter-grid .field{flex:1 1 135px;width:auto;min-width:125px;max-width:260px}
+    .compact-filter-grid.hidden{display:none!important}
+    .more-filters,.setup-details{border:0;border-radius:0;padding:7px 0 0;margin-top:7px;border-top:1px solid var(--line)}
+    .more-filters summary,.setup-details summary,.season-mix-legend summary{font-size:.84rem;font-weight:750}
+    .more-filters .filter-grid{margin-top:7px}
+    .more-filters .filter-card-note{margin-bottom:5px}
+    .setup-details .filter-status{margin-left:5px}
+    .setup-details .filter-card-note,.season-mix-legend p{margin:6px 0 0}
+    .season-mix-legend{padding:5px 8px}
+    .scope-note{margin:4px 0 6px}
+    @media(max-width:760px){.compact-filter-grid .field{max-width:none}.analysis-category,.analysis-view{flex:1 1 auto}}
 </style>
 <div class="analytics-root">
   <div class="analytics-workspace-intro">
-    <div class="eyebrow">Pledge Program Library</div>
     <h2>Performance Analytics</h2>
-    <p>Explore pledge performance without leaving the main Pledge Program Library workspace.</p>
   </div>
   <div id="notice" class="notice">Performance Analytics loads when this workspace opens.</div>
   <section id="lab">
     <section class="question-picker">
-      <div class="question-picker-head">
-        <div><div class="eyebrow">Analytics questions</div><h3>Choose an analysis</h3></div>
-        <p>Pick the question first. Required filters and Refine results will then adapt to that analysis.</p>
-      </div>
-      <aside id="cards" class="cards"></aside>
+      <nav id="analysis-categories" class="analysis-categories" aria-label="Performance analysis categories"></nav>
+      <nav id="cards" class="analysis-views" aria-label="Analysis views"></nav>
     </section>
     <div id="filter-panels" class="filter-panels">
-      <section id="required-filter-card" class="filter-card required-card">
-        <div class="filter-card-head">
-          <div><div class="eyebrow">Analysis setup</div><h3>Required filters</h3></div>
-          <span id="required-filter-status" class="filter-status">Checking…</span>
+      <section id="required-filter-card" class="filter-card required-card compact-filter-card">
+        <div class="compact-filter-row">
+          <div id="required-filters" class="filter-grid compact-filter-grid"></div>
+          <div id="common-filters" class="filter-grid compact-filter-grid"></div>
+          <button id="reload" type="button" class="ghost">Reload data</button>
         </div>
-        <p id="required-filter-note" class="filter-card-note">These controls define the cleanest version of the selected question. Broad values such as All seasons are allowed.</p>
-        <div id="required-filters" class="filter-grid"></div>
-      </section>
-      <section class="filter-card refine-card">
-        <div class="filter-card-head"><div><div class="eyebrow">Optional</div><h3>Refine results</h3></div></div>
-        <p id="refine-filter-note" class="filter-card-note">Use these when you have a reason to narrow the comparison. They remain available for custom exploration.</p>
-        <div id="refine-filters" class="filter-grid"></div>
+        <details id="more-filters" class="more-filters">
+          <summary id="more-filter-summary">More filters</summary>
+          <p id="refine-filter-note" class="filter-card-note"></p>
+          <div id="refine-filters" class="filter-grid"></div>
+        </details>
+        <details class="setup-details">
+          <summary>Analysis setup <span id="required-filter-status" class="filter-status">Checking…</span></summary>
+          <p id="required-filter-note" class="filter-card-note"></p>
+        </details>
       </section>
     </div>
 
@@ -327,16 +350,15 @@
         </select>
       </div>
     </div>
-    <div class="filter-actions"><button id="reload" type="button">Reload live data</button></div>
     <div id="scope-note" class="scope-note"></div>
 
-    <div class="season-mix-legend"><strong>Season mix:</strong> M = March · J = June · A = August · D = December. The number after each letter is the number of airings in that pledge season. Example: <strong>[M-0, J-0, A-1, D-0]</strong> = one August airing and none in March, June, or December.</div>
+    <details class="season-mix-legend"><summary>Season mix key (M / J / A / D)</summary><p>M = March · J = June · A = August · D = December. The number after each letter is the number of airings in that pledge season. Example: <strong>[M-0, J-0, A-1, D-0]</strong> = one August airing and none in March, June, or December.</p></details>
 
     <div class="layout">
       <section class="detail">
         <div class="dhead">
-          <h2 id="dt">Choose a question</h2>
-          <p id="ds">Cards choose the question. This side holds the graph, table, and plain-English read.</p>
+          <h2 id="dt">Program performance</h2>
+          <p id="ds"></p>
         </div>
         <div class="inside">
           <div id="stats" class="stats"></div>
