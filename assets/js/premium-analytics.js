@@ -82,6 +82,34 @@
     );
   }
 
+  function renderStrategy(s) {
+    const topic = $('#premium-strategy-topic');
+    const rank = $('#premium-strategy-rank');
+    const host = $('#premium-strategy-table');
+    if (!topic || !rank || !host) return;
+    const selected = topic.value || 'all';
+    const topics = [...new Set(s.mappedRows.map(row => row.topicPrimary || 'Unmapped topic'))].sort((a,b)=>a.localeCompare(b));
+    topic.innerHTML = '<option value="all">All topics</option>' + topics.map(label=>`<option value="${esc(label)}">${esc(label)}</option>`).join('');
+    topic.value = topics.includes(selected) ? selected : 'all';
+    const source = s.mappedRows.filter(row=>topic.value === 'all' || (row.topicPrimary || 'Unmapped topic') === topic.value);
+    const metrics = {netPerPledge:'Net / pledge',averagePledge:'Avg pledge',costPerPledge:'Cost / pledge',costPercentOfPledged:'Cost %',estimatedNetAfterPremium:'Total net',pledgeCount:'Pledges'};
+    const key = Object.hasOwn(metrics,rank.value) ? rank.value : 'netPerPledge';
+    const lowFirst = key === 'costPerPledge' || key === 'costPercentOfPledged';
+    const rows = A.premiumTypeAnalysis(source).sort((left,right)=>{
+      const l=left[key],r=right[key];
+      if(l==null || r==null) return l==null && r==null ? 0 : l==null ? 1 : -1;
+      return (lowFirst ? l-r : r-l) || right.pledgeCount-left.pledgeCount;
+    });
+    const rowHtml = rows.map(row=>`<tr><td><strong>${esc(row.label)}</strong></td><td>${num(row.pledgeCount)}</td><td>${num(row.fundraiserCount)}</td><td>${money(row.averagePledge,2)}</td><td>${money(row.costPerPledge,2)}</td><td><strong>${money(row.netPerPledge,2)}</strong></td><td>${pct(row.costPercentOfPledged)}</td><td>${money(row.estimatedNetAfterPremium)}</td></tr>`);
+    host.innerHTML = table(['Premium type','Pledges','Fundraisers','Avg pledge','Cost / pledge','Net / pledge','Cost %','Total net'],rowHtml,{minWidth:800});
+    const chart = $('#premium-strategy-chart');
+    const C = window.WNMUPremiumCharts;
+    if(chart && C) {
+      const ranked = rows.filter(row=>row[key]!=null && Number.isFinite(row[key])).slice(0,12);
+      chart.innerHTML = C.horizontalBars(ranked.map(row=>({label:row.label,value:row[key],net:key==='netPerPledge'?row.netPerPledge:row.estimatedNetAfterPremium,cost:key==='netPerPledge'?row.costPerPledge:row.totalPremiumCost})),{formatter:key==='pledgeCount'?num:key==='costPercentOfPledged'?pct:value=>money(value,2),premiumCostStack:key==='netPerPledge'||key==='estimatedNetAfterPremium',ariaLabel:metrics[key]+' by premium type',annotation:item=>''});
+    }
+  }
+
   function renderCategories(s) {
     const types = A.premiumTypeAnalysis(s.mappedRows);
     const max = Math.max(1, ...types.map((r)=>Number(r.pledgedDollars)||0));
@@ -95,9 +123,9 @@
 
   function renderCompositions(s) {
     $('#premium-composition-table').innerHTML = table(
-      ['Bundle topic','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
-      A.bundleTopicAnalysis(s.mappedRows).map((r)=>`<tr><td><strong>${esc(r.label)}</strong></td><td>${num(r.distinctPackages)}</td><td>${num(r.distinctTitles)}</td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.pledgedDollars)}</td><td>${money(r.averagePledge)}</td><td>${money(r.totalPremiumCost)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td></tr>`),
-      { minWidth: 1250 }
+      ['Bundle topic','Fundraisers','Pledges','Avg pledge','Cost / pledge','Net / pledge','Cost %','Total net'],
+      A.bundleTopicAnalysis(s.mappedRows).map((r)=>`<tr><td><strong>${esc(r.label)}</strong></td><td>${num(r.fundraiserCount)}</td><td>${num(r.pledgeCount)}</td><td>${money(r.averagePledge,2)}</td><td>${money(r.costPerPledge,2)}</td><td>${money(r.netPerPledge,2)}</td><td>${pct(r.costPercentOfPledged)}</td><td>${money(r.estimatedNetAfterPremium)}</td></tr>`),
+      { minWidth: 800 }
     );
   }
 
@@ -177,6 +205,7 @@
     $('#premium-import-count').textContent = `${all.imports.length} fundraiser report${all.imports.length===1?'':'s'} stored in this browser`;
     renderOverview(s);
     renderFundraisers(s);
+    renderStrategy(s);
     renderCategories(s);
     renderCompositions(s);
     renderBrandScopes(s);
@@ -212,6 +241,7 @@
         }
       });
       $('#premium-fundraiser-filter')?.addEventListener('change', render);
+      ['premium-strategy-topic','premium-strategy-rank'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>renderStrategy(filtered(D.snapshot()))));
       $('#premium-refresh-library')?.addEventListener('click', async () => {
         try { setStatus('Refreshing Program Library and fundraiser analytics…'); await D.loadExistingAnalytics(); render(); setStatus('Program and topic context refreshed.', 'good'); }
         catch (error) { console.error(error); setStatus(error?.message || 'Refresh failed.', 'error'); }
