@@ -1171,7 +1171,11 @@
     document.title = 'WNMU Fundraiser Comparison Report';
     $('#report-page-title').textContent = 'Fundraiser Comparison';
     $('#report-page-subtitle').textContent = 'Retrospective comparison of 2–8 fundraiser periods';
-    state.season = defaultSeason();
+    const params = new URLSearchParams(window.location.search);
+    const requestedSeason = params.get('season');
+    state.season = requestedSeason && (requestedSeason === 'all' || seasonsAvailable().includes(requestedSeason)) ? requestedSeason : defaultSeason();
+    const allowed = new Set(comparisonSchedules().map(schedule => schedule.id));
+    state.selectedIds = new Set(params.getAll('fundraiser').filter(id => allowed.has(id)).slice(0,8));
     ensureDefaultComparisonSelection();
     renderComparisonControls();
     await renderComparisonReport();
@@ -1324,7 +1328,8 @@
     document.title = 'WNMU Fundraiser Performance Summary';
     $('#report-page-title').textContent = 'Fundraiser Performance Summary';
     $('#report-page-subtitle').textContent = 'One fundraiser, from first pledge hour to last';
-    state.activeFundraiserId = defaultReportSchedule()?.id || '';
+    const requested = new URLSearchParams(window.location.search).get('fundraiser');
+    state.activeFundraiserId = state.schedules.find(schedule => schedule.id === requested)?.id || defaultReportSchedule()?.id || '';
     renderFundraiserControls();
     await renderFundraiserReport();
   }
