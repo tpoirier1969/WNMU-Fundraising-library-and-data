@@ -1700,6 +1700,7 @@
       { label: 'YTD Goal Diff', value: utils.formatMoney(ytdGoalDifference), tone: goalDifferenceTone(ytdGoalDifference) }
     ];
     const ytdOpen = Boolean(box.querySelector('.snapshot-ytd')?.open);
+    const breakdownOpen = Boolean(box.querySelector('.snapshot-breakdown')?.open);
     box.innerHTML = `
       <div class="home-drive-summary-head">
         <div class="home-drive-summary-title-wrap">
@@ -1711,13 +1712,17 @@
         <div class="home-drive-summary-date">${utils.escapeHtml(utils.formatDate(schedule.startDate))} – ${utils.escapeHtml(utils.formatDate(schedule.endDate))}</div>
       </div>
       <div class="home-drive-summary-grid">
-        ${['Goal','Total Raised $','Difference','Pledges','Broadcast $','Non-Specific $','Online $','Mail $'].map((label) => values.find((item) => item.label === label)).filter(Boolean).map((item) => `
+        ${['Goal','Total Raised $','Difference','Pledges'].map((label) => values.find((item) => item.label === label)).filter(Boolean).map((item) => `
           <div class="home-drive-summary-card ${item.tone ? `goal-difference-card goal-difference-${item.tone}` : ''}">
             <div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div>
             <div class="home-drive-summary-value ${item.tone ? `goal-difference-value goal-difference-${item.tone}` : ''}">${utils.escapeHtml(item.value)}</div>
           </div>
         `).join('')}
       </div>
+      <details class="snapshot-breakdown" ${breakdownOpen ? 'open' : ''}>
+        <summary>Broadcast, online, mail &amp; non-specific</summary>
+        <div class="home-drive-summary-grid">${['Broadcast $','Non-Specific $','Online $','Mail $'].map(label=>values.find(item=>item.label===label)).filter(Boolean).map(item=>`<div class="home-drive-summary-card"><div class="home-drive-summary-label">${utils.escapeHtml(item.label)}</div><div class="home-drive-summary-value">${utils.escapeHtml(item.value)}</div></div>`).join('')}</div>
+      </details>
       <details class="snapshot-ytd" ${ytdOpen ? 'open' : ''}>
         <summary>Year to date — ${utils.escapeHtml(ytd.year)} · ${utils.escapeHtml(utils.formatCount(ytd.count))} fundraiser${ytd.count === 1 ? '' : 's'}</summary>
       <div class="home-drive-summary-grid home-drive-summary-ytd-grid">
@@ -4151,6 +4156,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     state.scheduleView.dayEndHour = Math.floor(state.scheduleView.dayEndMinutes / 60);
     renderAll();
     App.app?.ensureMobileModeControls?.();
+    const setup = document.getElementById('schedule-setup-panel');
+    if (setup) setup.open = true;
     els.fundraiserTitleInput?.focus();
   }
 
@@ -4191,6 +4198,11 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       els.fundraiserBroadcastDiagnostic.innerHTML = show
         ? `${imported > 0 ? `<span class="diag-chip">Import total ${utils.escapeHtml(utils.formatMoney(imported))}</span>` : ''}${importedProgramSpecific > 0 ? `<span class="diag-chip">Program-specific ${utils.escapeHtml(utils.formatMoney(importedProgramSpecific))}</span>` : ''}${importedNonSpecific > 0 ? `<span class="diag-chip">Non-specific ${utils.escapeHtml(utils.formatMoney(importedNonSpecific))}</span>` : ''}${importedPledges > 0 ? `<span class="diag-chip">Pledges ${utils.escapeHtml(utils.formatCount(importedPledges))}</span>` : ''}${mismatch ? `<span class="diag-chip warn">Difference ${utils.escapeHtml(utils.formatMoney(diff))}</span>` : ''}`
         : '';
+    }
+    const setup = document.getElementById('schedule-setup-panel');
+    if (setup && setup.dataset.activeId !== String(schedule?.id || '')) {
+      setup.dataset.activeId = String(schedule?.id || '');
+      setup.open = !schedule;
     }
     const builderTitle = document.getElementById('schedule-builder-title');
     if (builderTitle) builderTitle.textContent = working.title || state.scheduleDraft.title || 'New fundraiser';
@@ -7457,6 +7469,24 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       if (!scheduleId || scheduleId === DELETE_ACTIVE_SCHEDULE_OPTION) return;
       activateScheduleById(scheduleId, { focusCalendar: true });
     };
+    const schedulingPane = document.querySelector('[data-workspace-pane="scheduling"]');
+    schedulingPane?.addEventListener('click', event => {
+      const panelButton = event.target.closest('[data-schedule-open-panel]');
+      if (panelButton) {
+        const panel = document.getElementById(panelButton.dataset.scheduleOpenPanel);
+        if (panel) { panel.open = true; panel.scrollIntoView({block:'nearest',behavior:'smooth'}); panel.querySelector('summary')?.focus({preventScroll:true}); }
+      }
+      const action = event.target.closest('.schedule-action-items button, .schedule-action-items a');
+      if (action && !action.closest('.schedule-hours-adjust')) action.closest('.schedule-action-menu')?.removeAttribute('open');
+      const summary = event.target.closest('.schedule-action-menu > summary');
+      if (summary) schedulingPane.querySelectorAll('.schedule-action-menu[open]').forEach(menu=>{if(menu!==summary.parentElement)menu.open=false;});
+    });
+    document.addEventListener('click',event=>{
+      if(!event.target.closest('.schedule-action-menu')) schedulingPane?.querySelectorAll('.schedule-action-menu[open]').forEach(menu=>menu.open=false);
+    });
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape') schedulingPane?.querySelectorAll('.schedule-action-menu[open]').forEach(menu=>{menu.open=false;});
+    });
     els.scheduleDesktopSelect?.addEventListener('change', handleScheduleSelectChange);
     els.scheduleMobileSelect?.addEventListener('change', handleScheduleSelectChange);
     els.scheduleDesktopSelect?.addEventListener('click', reopenSelectedSchedule);
