@@ -1536,6 +1536,12 @@ function renderWeatherScatter(analyses = []) {
     return state.schedules.filter((schedule) => state.season === 'all' || schedule.season === state.season);
   }
 
+  function comparisonViewNav() {
+    const views = [['overview','Overview'], ['daily','Daily Performance'], ['programming','Programming Mix'], ['scheduling','Scheduling'], ['diagnostics','Why Results Changed'], ['weather','Weather']];
+    const nav = `<nav class="fc-view-nav" aria-label="Fundraiser comparison views">${views.map(([id,label]) => `<button type="button" data-fc-view="${id}" class="${state.view === id ? 'active' : ''}" aria-pressed="${state.view === id}">${label}</button>`).join('')}</nav>`;
+    return nav;
+  }
+
   function renderPicker() {
     const host = root();
     if (!host) return;
@@ -1563,7 +1569,7 @@ function renderWeatherScatter(analyses = []) {
       ? '<div class="fc-empty"><strong>Select at least two fundraisers.</strong><span>The peer charts will appear without forcing any fundraiser to be the baseline.</span></div>'
       : renderComparison(analyses);
 
-    host.innerHTML = `<style>${styles()}</style><section class="fc-shell"><header class="fc-head"><div><div class="fc-kicker">Fundraiser analysis workspace</div><h2>Fundraiser Comparison Lab</h2><div class="fc-subtitle">Peer comparison first. Use A/B diagnostics only when you want to investigate a specific difference.</div></div><span class="fc-beta">BETA</span></header><section class="fc-controls"><label><span>Pledge season</span><select id="fc-season"><option value="all">All pledge seasons</option>${SEASONS.map((season) => `<option value="${season}" ${state.season === season ? 'selected' : ''}>${season}</option>`).join('')}</select></label><div class="fc-selection-note">${number(selectedCount)} fundraiser${selectedCount === 1 ? '' : 's'} selected</div><button type="button" id="fc-clear">Clear selection</button><button type="button" id="fc-reload">Reload data</button></section><div class="fc-layout"><details id="fc-picker" class="fc-picker" ${state.pickerOpen || selectedCount < 2 ? 'open' : ''}><summary>Choose fundraisers · ${number(selectedCount)} selected</summary><div class="fc-drive-list">${rows || '<div class="fc-chart-empty">No saved fundraisers match this season.</div>'}</div></details><main class="fc-results">${comparison}</main></div></section>`;
+    host.innerHTML = `<style>${styles()}</style><section class="fc-shell"><header class="fc-head"><div><div class="fc-kicker">Fundraiser analysis workspace</div><h2>Fundraiser Comparison</h2><div class="fc-subtitle">Peer comparison first. Use A/B diagnostics only when you want to investigate a specific difference.</div></div><span class="fc-beta">BETA</span></header>${comparisonViewNav()}<section class="fc-controls"><label><span>Pledge season</span><select id="fc-season"><option value="all">All pledge seasons</option>${SEASONS.map((season) => `<option value="${season}" ${state.season === season ? 'selected' : ''}>${season}</option>`).join('')}</select></label><div class="fc-selection-note">${number(selectedCount)} fundraiser${selectedCount === 1 ? '' : 's'} selected</div><button type="button" id="fc-clear">Clear selection</button><button type="button" id="fc-reload">Reload data</button></section><div class="fc-layout"><details id="fc-picker" class="fc-picker" ${state.pickerOpen || selectedCount < 2 ? 'open' : ''}><summary>Choose fundraisers · ${number(selectedCount)} selected</summary><div class="fc-drive-list">${rows || '<div class="fc-chart-empty">No saved fundraisers match this season.</div>'}</div></details><main class="fc-results">${comparison}</main></div></section>`;
 
     host.querySelectorAll('[data-fc-view]').forEach((button) => button.addEventListener('click', () => {
       state.view = button.dataset.fcView || 'overview';
@@ -1652,8 +1658,7 @@ function renderWeatherScatter(analyses = []) {
       ? `${comparisonFindingGrid(compareA, compareB, policy)}${renderOverallRevenueDecomposition(compareA, compareB)}<section class="fc-section-label"><strong>Why did things change?</strong><span>Fundraiser length, topic share, daypart, and topic/program mix are separated where possible.</span></section>${renderTopicDiagnostics(compareA, compareB)}<section class="fc-section-label"><strong>Calendar comparison</strong><span>Weekday, weather, daily Broadcast $, topics, dayparts, and individual program results together.</span></section>${renderCalendarComparison(compareA, compareB)}<section class="fc-section-label"><strong>Revenue difference A → B</strong><span>Rows include revenue delta plus A → B hours and $/hour.</span></section><section class="fc-difference-pair"><div class="fc-difference-title"><strong>${escapeHtml(compareA.schedule.title)} → ${escapeHtml(compareB.schedule.title)}</strong><span>explicit A/B diagnostic</span></div><div class="fc-difference-grid">${renderDifferenceChart(compareA, compareB, 'topics', 'Topic income difference')}${renderDifferenceChart(compareA, compareB, 'times', 'Time-slot income difference')}</div></section>`
       : pairPrompt;
 
-    const views = [['overview','Overview'], ['daily','Daily Performance'], ['programming','Programming Mix'], ['scheduling','Scheduling'], ['diagnostics','Why Results Changed'], ['weather','Weather']];
-    const nav = `<nav class="fc-view-nav" aria-label="Fundraiser comparison views">${views.map(([id,label]) => `<button type="button" data-fc-view="${id}" class="${state.view === id ? 'active' : ''}" aria-pressed="${state.view === id}">${label}</button>`).join('')}</nav>`;
+
     const basis = `<div class="fc-comparable-note"><strong>Comparison basis: ${escapeHtml(channelBasisLabel(policy))}</strong><span>${escapeHtml(comparisonChannelNote(analyses, policy))} Selected median is a neutral reference only; no fundraiser is treated as the permanent baseline.</span></div>`;
     const abControls = `<section class="fc-panel fc-ab-controls"><div class="fc-panel-head"><div><h3>Optional A/B diagnostic comparison</h3><span>Peer comparison is the default. Pick two drives here only when you want a directional A → B explanation.</span></div></div><div class="fc-ab-control-grid"><label><span>Fundraiser A</span><select id="fc-compare-a"><option value="">Choose A…</option>${optionA}</select></label><label><span>Fundraiser B</span><select id="fc-compare-b"><option value="">Choose B…</option>${optionB}</select></label></div></section>`;
     let content;
@@ -1669,7 +1674,7 @@ function renderWeatherScatter(analyses = []) {
     const reportParams = new URLSearchParams({report:'comparison',season:state.season});
     ids.forEach(id => reportParams.append('fundraiser',id));
     const reportLink = App.auth?.canEdit?.() && ids.length >= 2 && ids.length <= 8 ? '<a class="fc-report-link" target="_blank" rel="noopener" href="reports.html?' + escapeHtml(reportParams.toString()) + '">View comparison report ↗</a>' : '';
-    return nav + reportLink + basis + content;
+    return reportLink + basis + content;
   }
 
   function styles() {
