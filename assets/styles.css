@@ -6976,3 +6976,55 @@ body.schedule-modal-dragging *{
 /* Allow operational snapshot values and descriptive labels to wrap. */
 #home-drive-summary .home-drive-summary-value,#home-drive-summary .home-drive-summary-label,#home-drive-summary .home-drive-summary-date,#home-drive-summary .home-drive-summary-coverage,.schedule-advisor-topic strong{white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip;line-height:1.25}
 #home-drive-summary .home-drive-summary-head{flex-wrap:wrap}
+
+/* Scheduler: calendar-first layout, all existing controls retained. */
+[data-workspace-pane="scheduling"] .schedule-main{gap:7px;grid-template-rows:none;grid-auto-rows:auto;overflow:visible}
+.schedule-open-strip{padding:7px 10px;box-shadow:none;gap:4px}
+.schedule-sidebar-head-inline{align-items:center;gap:8px;flex-wrap:wrap}
+.schedule-sidebar-open-row{width:auto;margin-left:auto;flex:1 1 260px;justify-content:flex-end}
+.schedule-sidebar-open-row select{width:auto;max-width:100%;flex:1 1 200px}
+.schedule-action-bar{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:7px;padding:5px 8px;background:#fff;border:1px solid var(--line);border-radius:9px;position:relative;z-index:12}
+.schedule-action-menu{position:relative;min-width:0}
+.schedule-action-menu>summary{cursor:pointer;list-style:none;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--pbs-blue-dark);padding:6px 12px;font-size:.85rem;font-weight:800;white-space:normal}
+.schedule-action-menu>summary::-webkit-details-marker{display:none}.schedule-action-menu>summary::after{content:" ▾";font-size:.8em}
+.schedule-action-menu[open]>summary{background:#e6eff6;border-color:#a2bcd1}
+.schedule-action-items{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);z-index:50;min-width:210px;width:max-content;max-width: min(320px,90vw);padding:6px;background:#fff;border:1px solid #b5c6d4;border-radius:9px;box-shadow:0 6px 18px rgba(10,35,60,.16);display:grid;gap:4px}
+.schedule-action-items button,.schedule-action-items a{width:100%;text-align:left;justify-content:flex-start;font-size:.83rem;white-space:normal!important}
+.schedule-action-items .schedule-sidebar-output-actions{display:grid;gap:4px}
+.schedule-action-items .hidden{display:none!important}
+[data-workspace-pane="scheduling"] .schedule-streamlined-builder{padding:0!important;display:grid;gap:0;box-shadow:none;border-radius:9px}
+.schedule-fold-panel>summary{cursor:pointer;font-size:.84rem;font-weight:800;color:var(--pbs-blue-dark);padding:7px 10px;line-height:1.25}
+.schedule-streamlined-builder .schedule-fold-panel+.schedule-fold-panel{border-top:1px solid var(--line)}
+#schedule-builder-title{font-weight:600;margin-left:7px;color:var(--muted)}
+.schedule-streamlined-builder .schedule-builder-head-compact{display:flex;gap:8px;align-items:end;flex-wrap:wrap;padding:6px 10px 10px}
+.schedule-streamlined-builder .schedule-builder-title-inline:empty{display:none}
+.schedule-streamlined-builder .schedule-header-form-row{flex:1 1 440px}
+.schedule-streamlined-builder .schedule-builder-actions-top{flex:0 1 auto}
+[data-workspace-pane="scheduling"] .schedule-streamlined-builder #schedule-form{display:block;padding:6px 10px 10px}
+.schedule-streamlined-builder .schedule-money-row.schedule-money-row-combined{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
+#home-drive-summary{margin:0!important}
+#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+#home-drive-summary .snapshot-breakdown,#home-drive-summary .snapshot-ytd{font-size:.78rem;margin-top:4px;color:var(--muted)}
+#home-drive-summary .snapshot-breakdown summary{cursor:pointer;font-weight:700}
+#home-drive-summary .snapshot-breakdown .home-drive-summary-grid{margin-top:5px}
+#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.schedule-editor{gap:7px;padding:8px;grid-template-rows:auto auto auto!important}
+.schedule-toolbar{display:flex!important;flex-wrap:wrap;gap:7px;align-items:center}
+.schedule-toolbar .schedule-hours-menu{z-index:10}
+.schedule-hours-label{font-weight:600;margin-left:4px}
+.schedule-hours-adjust .schedule-toolbar-group{display:flex;flex-wrap:wrap;justify-content:space-between}
+.schedule-peer-panel{flex:1 1 200px;border:1px solid var(--line);border-radius:7px}
+.schedule-peer-panel>summary{padding:6px 9px}
+.schedule-program-details-wrap.schedule-fold-panel{min-height:0;max-height:none;padding:0;box-shadow:none}
+.schedule-program-details-wrap.schedule-fold-panel>div{padding:8px 10px}
+@media(max-width:760px){
+.schedule-action-bar{justify-content:flex-start;gap:5px}
+.schedule-action-menu>summary{padding:6px 8px;font-size:.78rem}
+.schedule-action-items{left:0;transform:none;min-width:160px;max-width: min(240px,85vw)}
+.schedule-action-menu:nth-last-child(-n+2)>.schedule-action-items{left:auto;right:0}
+[data-workspace-pane="scheduling"][data-schedule-state="active"] .schedule-streamlined-builder{display:grid!important}
+.schedule-mobile-switcher .schedule-mobile-output-actions,.schedule-mobile-switcher #schedule-mobile-new-button{display:none}
+.schedule-toolbar{display:flex!important}
+[data-workspace-pane="scheduling"][data-mobile-mode="details"] #schedule-program-details-panel:not([open])>summary{display:block}
+#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
