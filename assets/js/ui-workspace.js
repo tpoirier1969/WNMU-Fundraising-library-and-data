@@ -297,6 +297,14 @@
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
 
+    const analyticsActive = workspace.id === 'performance' || workspace.id === 'comparison';
+    const analyticsButton = document.getElementById('analytics-group-button');
+    analyticsButton?.classList.toggle('active', analyticsActive);
+    analyticsButton?.setAttribute('aria-pressed', String(analyticsActive));
+    analyticsButton?.setAttribute('aria-expanded', String(analyticsActive));
+    document.getElementById('analytics-subnav')?.classList.toggle('hidden', !analyticsActive);
+    document.getElementById('data-management-subnav')?.classList.toggle('hidden', workspace.id !== 'imports');
+
     els.workspacePanes.forEach((pane) => {
       pane.classList.toggle('hidden', pane.dataset.workspacePane !== workspace.id);
     });
@@ -334,6 +342,9 @@
       button.addEventListener('click', () => setWorkspace(button.dataset.workspaceButton));
     });
 
+    document.getElementById('analytics-group-button')?.addEventListener('click', () => {
+      if (state.activeWorkspace !== 'performance' && state.activeWorkspace !== 'comparison') setWorkspace('performance');
+    });
     document.querySelectorAll('[data-workspace-launch]').forEach((button) => {
       button.addEventListener('click', () => handlePlaceholderAction(button));
     });
