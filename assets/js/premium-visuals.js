@@ -64,30 +64,30 @@
   }
 
   function workhorseHtml(snapshot, compact = false) {
-    const leaders = X.workhorseLeaders(snapshot.packages || [], 5);
+    const leaders = X.workhorseLeaders(A.premiumTypeAnalysis(snapshot.mappedRows || []), 5);
     if (!leaders.length) return C.empty('Not enough premium history to rank workhorses yet.');
     return `<div class="premium-workhorse-note">Workhorse score balances <strong>net after premium</strong> and <strong>pledge count</strong> equally using their geometric mean relative to the leaders in the current filter. A premium has to be strong on both dimensions to rank well.</div>
       <ol class="premium-workhorse-list ${compact ? 'compact' : ''}">${leaders.map((row, index)=>`<li>
         <span class="premium-workhorse-rank">#${index+1}</span>
-        <div class="premium-workhorse-copy"><strong>${C.esc(row.description)}</strong><small>${C.esc(row.fundraiserLabel || '')}${row.packageCompositionLabel ? ` · ${C.esc(row.packageCompositionLabel)}` : ''}</small></div>
+        <div class="premium-workhorse-copy"><strong>${C.esc(row.description)}</strong><small>${C.num(row.fundraiserCount)} fundraisers · ${C.num(row.distinctPackages)} distinct packages</small></div>
         <div class="premium-workhorse-metrics"><strong>${C.num(row.workhorseScore,0)}</strong><span>score</span><b>${C.money(row.estimatedNetAfterPremium)}</b><span>net</span><b>${C.num(row.pledgeCount)}</b><span>pledges</span></div>
       </li>`).join('')}</ol>`;
   }
 
   function compositionNetChart(snapshot) {
-    const items = [...(snapshot.compositions || [])]
+    const items = A.bundleTopicAnalysis(snapshot.mappedRows || [])
       .sort((a,b)=>Number(b.estimatedNetAfterPremium||0)-Number(a.estimatedNetAfterPremium||0))
       .slice(0,12)
-      .map((row)=>({label:row.label,value:Number(row.estimatedNetAfterPremium)||0}));
-    return C.horizontalBars(items,{formatter:C.money,ariaLabel:'Net after premium by package composition'});
+      .map(row=>({label:row.label,value:X.netAfterPremium(row),net:X.netAfterPremium(row),cost:X.premiumCost(row),costPercent:Number(row.costPercentOfPledged)||0}));
+    return C.horizontalBars(items,{formatter:C.money,premiumCostStack:true,annotation:item=>`cost ${C.pct(item.costPercent)}`,ariaLabel:'Bundle economics by program topic'});
   }
 
   function efficiencyChart(snapshot) {
-    const items = [...(snapshot.packages || [])]
+    const items = A.premiumTypeAnalysis(snapshot.mappedRows || [])
       .sort((a,b)=>Number(b.estimatedNetAfterPremium||0)-Number(a.estimatedNetAfterPremium||0))
       .slice(0,12)
       .map((row)=>({
-        label:`${row.description} · ${row.fundraiserLabel || ''}`,
+        label:row.label,
         value:Number(row.estimatedNetAfterPremium)||0,
         net:X.netAfterPremium(row),
         cost:X.premiumCost(row),
@@ -102,7 +102,7 @@
   }
 
   function mixChart(snapshot, metric = 'net') {
-    const data = X.compositionMix(snapshot.mappedRows || [], metric, 7);
+    const data = X.compositionMix((snapshot.mappedRows || []).map(row=>({...row,packageCompositionLabel:A.premiumType(row)})), metric, 7);
     return C.stackedBars(data.categories,data.series,{formatter:metricFormatter(metric),ariaLabel:`${metricLabel(metric)} mix by fundraiser`});
   }
 
@@ -165,7 +165,7 @@
 
   function heatmapChart(snapshot, metric='net') {
     return C.heatmap(
-      X.topicCompositionHeatmap(snapshot.mappedRows || [],metric,10,8),
+      X.topicCompositionHeatmap((snapshot.mappedRows || []).map(row=>({...row,topicPrimary:row.topicPrimary || 'Unmapped topic',packageCompositionLabel:A.premiumType(row)})),metric,10,8),
       {formatter:metricFormatter(metric)}
     );
   }
@@ -204,16 +204,16 @@
     return `<section class="premium-report-visuals" data-premium-report-visuals>
       <div class="section-heading"><h2>Visual premium analytics</h2><p>Charts use the same exact-package accounting and current fundraiser filter as the tables below.</p></div>
       <div class="premium-report-chart-grid">
-        <article class="premium-chart-card premium-chart-card-wide"><h3>Premium Workhorses · Top 5</h3>${workhorseHtml(snapshot,true)}</article>
-        <article class="premium-chart-card"><h3>Net after premium by package composition</h3>${compositionNetChart(snapshot)}</article>
-        <article class="premium-chart-card"><h3>Net with premium-cost burden</h3>${efficiencyChart(snapshot)}</article>
+        <article class="premium-chart-card premium-chart-card-wide"><h3>Leading premium types · Top 5</h3>${workhorseHtml(snapshot,true)}</article>
+        <article class="premium-chart-card"><h3>Bundle economics by topic</h3>${compositionNetChart(snapshot)}</article>
+        <article class="premium-chart-card"><h3>Net and cost by premium type</h3>${efficiencyChart(snapshot)}</article>
         <article class="premium-chart-card premium-chart-card-wide"><h3>Fundraiser mix · net after premium</h3>${mix}</article>
         <article class="premium-chart-card"><h3>Average pledge · premium vs no premium</h3>${averagePledgeChart(snapshot)}<p class="premium-causal-warning"><strong>Association only.</strong> These donor groups are self-selected and are not a no-premium control experiment.</p></article>
         <article class="premium-chart-card"><h3>Take rate vs premium cost %</h3>${takeRateChart(snapshot)}</article>
         <article class="premium-chart-card"><h3>Exact premiums ranked by net</h3>${exactRankingChart(snapshot,'net','top')}</article>
         <article class="premium-chart-card"><h3>Brand / source economics</h3>${brand.grouped}</article>
         <article class="premium-chart-card"><h3>Share of premium pledges by brand / source</h3>${brand.pie}</article>
-        <article class="premium-chart-card premium-chart-card-wide"><h3>Topic × package composition heat map · net after premium</h3>${heatmapChart(snapshot,'net')}</article>
+        <article class="premium-chart-card premium-chart-card-wide"><h3>Topic × premium type heat map · net after premium</h3>${heatmapChart(snapshot,'net')}</article>
       </div>
     </section>`;
   }
