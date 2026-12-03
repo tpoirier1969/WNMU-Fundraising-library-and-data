@@ -56,7 +56,7 @@
     libraryRows: [],
     libraryById: new Map(),
     libraryByTitle: new Map(),
-    question: 'startTimes',
+    question: 'programs',
     season: 'all',
     yearFilters: null,
     search: '',
@@ -86,9 +86,9 @@
     dom = {
     notice: el('notice'), lab: el('lab'),
     season: el('season'), yearPicker: el('year-picker'), yearSummary: el('year-summary'), yearOptions: el('year-options'), search: el('search'), evidence: el('evidence'), topicPicker: el('topic-picker'), topicSummary: el('topic-summary'), topicOptions: el('topic-options'), secondaryTopic: el('secondary-topic'), rightsScope: el('rights-scope'), reload: el('reload'), scopeNote: el('scope-note'),
-    requiredFilters: el('required-filters'), refineFilters: el('refine-filters'), requiredFilterCard: el('required-filter-card'), requiredFilterStatus: el('required-filter-status'), requiredFilterNote: el('required-filter-note'), refineFilterNote: el('refine-filter-note'), filterBank: el('filter-bank'),
+    requiredFilters: el('required-filters'), commonFilters: el('common-filters'), refineFilters: el('refine-filters'), moreFilters: el('more-filters'), moreFilterSummary: el('more-filter-summary'), requiredFilterCard: el('required-filter-card'), requiredFilterStatus: el('required-filter-status'), requiredFilterNote: el('required-filter-note'), refineFilterNote: el('refine-filter-note'), filterBank: el('filter-bank'),
     advDistributor: el('adv-distributor'), advMetric: el('adv-metric'), advLive: el('adv-live'), advDaypart: el('adv-daypart'), advWeekpart: el('adv-weekpart'), advDuration: el('adv-duration'),
-    cards: el('cards'), detail: root?.querySelector('.detail'), detailTitle: el('dt'), detailSummary: el('ds'), stats: el('stats'), chartTitle: el('ct'), chartNote: el('cn'),
+    categories: el('analysis-categories'), cards: el('cards'), detail: root?.querySelector('.detail'), detailTitle: el('dt'), detailSummary: el('ds'), stats: el('stats'), chartTitle: el('ct'), chartNote: el('cn'),
     chart: el('chart'), read: el('read'), tableTitle: el('tt'), tableNote: el('tn'), table: el('table'),
     trendModal: el('trend-modal'), trendTitle: el('trend-title'), trendSubtitle: el('trend-subtitle'), trendBody: el('trend-body'), trendClose: el('trend-close'),
     programModal: el('program-modal'), programModalTitle: el('program-modal-title'), programModalSubtitle: el('program-modal-subtitle'), programModalBody: el('program-modal-body'), programModalClose: el('program-modal-close')
@@ -2540,6 +2540,14 @@ function outlierSummary(values = []) {
     }
   };
 
+  // Presentation only: all existing question IDs and analytical functions remain unchanged.
+  const ANALYSIS_GROUPS = [
+    { id: 'programs', label: 'Programs', views: [['programs', 'Performance'], ['history', 'Declining programs'], ['comeback', 'Rest & repeats']] },
+    { id: 'topics', label: 'Topics', views: [['topicOverview', 'Overview'], ['topics', 'Topic rankings'], ['secondaryTopics', 'Subtopics'], ['seasonal', 'Seasonality']] },
+    { id: 'scheduling', label: 'Scheduling', views: [['startTimes', 'Start times'], ['live', 'Break modes']] },
+    { id: 'fundraisers', label: 'Fundraisers', views: [['seasonOverview', 'Season overview']] }
+  ];
+  const lastViewByGroup = new Map();
   const FILTER_PLANS = {
     startTimes: {
       required: ['season', 'topic'],
@@ -2618,8 +2626,33 @@ function outlierSummary(values = []) {
   function placeFilterControls() {
     const plan = FILTER_PLANS[state.question] || FILTER_PLANS.programs;
     [...root.querySelectorAll('[data-filter-key]')].forEach((node) => dom.filterBank?.appendChild(node));
-    (plan.required || []).forEach((key) => moveFilterControl(key, dom.requiredFilters));
-    (plan.refine || []).forEach((key) => moveFilterControl(key, dom.refineFilters));
+    const required = plan.required || [];
+    const common = ['season', 'year', 'topic', 'metric'];
+    const optional = plan.refine || [];
+    required.forEach((key) => moveFilterControl(key, dom.requiredFilters));
+    common.filter((key) => optional.includes(key)).forEach((key) => moveFilterControl(key, dom.commonFilters));
+    const advanced = optional.filter((key) => !common.includes(key));
+    advanced.forEach((key) => moveFilterControl(key, dom.refineFilters));
+    dom.requiredFilters?.classList.toggle('hidden', !required.length);
+    dom.commonFilters?.classList.toggle('hidden', !common.some((key) => optional.includes(key)));
+    dom.moreFilters?.classList.toggle('hidden', !advanced.length);
+    const activeAdvanced = {
+      secondary: state.secondaryTopicFilter !== 'all',
+      duration: state.advancedDuration !== 'all',
+      weekpart: state.advancedWeekpart !== 'all',
+      live: state.advancedLive !== 'all',
+      daypart: state.advancedDaypart !== 'all',
+      distributor: state.advancedDistributor !== 'all',
+      evidence: state.evidence !== 'all',
+      search: Boolean(state.search.trim())
+    };
+    const activeLabels = advanced.filter((key) => activeAdvanced[key]).map((key) => {
+      const node = dom.refineFilters?.querySelector('[data-filter-key="' + key + '"]');
+      return node?.querySelector('label')?.textContent.trim() || key;
+    });
+    if (dom.moreFilterSummary) dom.moreFilterSummary.textContent = activeLabels.length
+      ? 'More filters (' + activeLabels.length + ' active: ' + activeLabels.join(', ') + ')'
+      : 'More filters';
     const issues = requiredFilterIssues();
     const hasRequired = Boolean((plan.required || []).length);
     dom.requiredFilterCard?.classList.toggle('exploratory', Boolean(issues.length));
@@ -2628,7 +2661,7 @@ function outlierSummary(values = []) {
       dom.requiredFilterStatus.className = `filter-status ${!hasRequired || !issues.length ? 'ready' : 'exploratory'}`;
     }
     if (dom.requiredFilterNote) dom.requiredFilterNote.textContent = plan.note || 'These controls define the cleanest version of the selected question.';
-    if (dom.refineFilterNote) dom.refineFilterNote.textContent = 'Optional controls. Use them when you have a reason to narrow the data; the app will not prevent you from building your own analytical path.';
+    if (dom.refineFilterNote) dom.refineFilterNote.textContent = 'Additional refinements for this analysis.';
   }
 
   function analysisGuidanceHtml() {
@@ -2846,20 +2879,13 @@ function outlierSummary(values = []) {
     state.trendRows.clear();
     state.groupDetailRows.clear();
     updateFilterState();
-    const entries = Object.entries(QUESTIONS).map(([id, question]) => ({ id, question }));
-    dom.cards.innerHTML = entries.map(({ id, question }) => `<button type="button" class="qcard ${id === state.question ? 'active' : ''}" data-question="${escapeHtml(id)}">
-        <div class="qtitle">${escapeHtml(question.title)}</div>
-        <div class="qsum">${escapeHtml(question.summary)}</div>
-      </button>`).join('');
-    dom.cards.querySelectorAll('[data-question]').forEach((button) => {
-      button.addEventListener('click', () => {
-        state.question = button.dataset.question || 'programs';
-        state.tableSort = { question: state.question, index: null, direction: 'asc' };
-        render();
-      });
-    });
-    const selected = entries.find((entry) => entry.id === state.question) || entries[0];
-    renderDetail({ ...selected, rows: selected.question.rows() });
+    const group = ANALYSIS_GROUPS.find((item) => item.views.some(([id]) => id === state.question)) || ANALYSIS_GROUPS[0];
+    lastViewByGroup.set(group.id, state.question);
+    dom.categories.innerHTML = ANALYSIS_GROUPS.map((item) => `<button type="button" class="analysis-category ${item.id === group.id ? 'active' : ''}" data-analysis-group="${item.id}" aria-pressed="${item.id === group.id}">${escapeHtml(item.label)}</button>`).join('');
+    dom.cards.innerHTML = group.views.map(([id, label]) => `<button type="button" class="analysis-view ${id === state.question ? 'active' : ''}" data-question="${id}" aria-pressed="${id === state.question}">${escapeHtml(label)}</button>`).join('');
+    dom.cards.classList.toggle('hidden', group.views.length === 1);
+    const selected = QUESTIONS[state.question] || QUESTIONS.programs;
+    renderDetail({ id: state.question, question: selected, rows: selected.rows() });
   }
 
   function chartValue(row, question) {
@@ -3226,6 +3252,27 @@ function outlierSummary(values = []) {
   }
 
   function bindEvents() {
+    function chooseQuestion(id) {
+      if (!QUESTIONS[id] || id === state.question) return;
+      state.question = id;
+      state.tableSort = { question: id, index: null, direction: 'asc' };
+      if (dom.moreFilters) dom.moreFilters.open = false;
+      render();
+    }
+    dom.categories.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-analysis-group]');
+      const group = ANALYSIS_GROUPS.find((item) => item.id === button?.dataset.analysisGroup);
+      if (!group) return;
+      chooseQuestion(lastViewByGroup.get(group.id) || (group.id === 'topics' ? 'topics' : group.views[0][0]));
+      dom.categories.querySelector('[data-analysis-group="' + group.id + '"]')?.focus();
+    });
+    dom.cards.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-question]');
+      if (!button) return;
+      const id = button.dataset.question;
+      chooseQuestion(id);
+      dom.cards.querySelector('[data-question="' + id + '"]')?.focus();
+    });
     dom.reload.addEventListener('click', () => load().catch((error) => note(error.message || 'Could not reload data.', 'bad')));
     dom.season.addEventListener('change', () => { state.season = dom.season.value; render(); });
     dom.yearOptions.addEventListener('change', () => {
