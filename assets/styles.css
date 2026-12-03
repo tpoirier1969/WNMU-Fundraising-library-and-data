@@ -7030,3 +7030,22 @@ body.schedule-modal-dragging *{
 }
 
 .schedule-finance-warning:not([hidden]){display:inline-block;margin-left:6px;color:#9c2929;font-weight:750;font-size:.78rem}.schedule-finance-warning[hidden]{display:none!important}
+
+/* Compact financial snapshot: one disclosure for all drive and YTD values. */
+#home-drive-summary{padding:5px 9px!important}
+#home-drive-summary .snapshot-financial-summary{cursor:pointer;display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;color:var(--pbs-blue-dark);font-size:.84rem;padding:2px 0;list-style:none}
+#home-drive-summary .snapshot-financial-summary::-webkit-details-marker{display:none}
+#home-drive-summary .snapshot-financial-summary::before{content:"▸";font-size:.8rem}
+#home-drive-summary .snapshot-financial[open]>.snapshot-financial-summary::before{content:"▾"}
+#home-drive-summary .snapshot-financial[open] .snapshot-financial-brief{display:none}
+#home-drive-summary .snapshot-financial-brief{font-size:.75rem;color:var(--muted)}
+#home-drive-summary .home-drive-summary-head{margin:3px 0!important;gap:4px 10px}
+#home-drive-summary .home-drive-summary-title,#home-drive-summary .home-drive-summary-date{font-size:.77rem}
+#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;margin:0}
+#home-drive-summary .home-drive-summary-card{padding:3px 6px;min-width:0}
+#home-drive-summary .home-drive-summary-value{font-size:.85rem;font-variant-numeric:tabular-nums}
+#home-drive-summary .home-drive-summary-label{font-size:.64rem}
+#home-drive-summary .home-drive-summary-section-head{display:flex;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:8px;margin:5px 0 3px;font-size:.76rem}
+#home-drive-summary .home-drive-summary-section-head span{font-size:.68rem;color:var(--muted)}
+@media(max-width:1000px){#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:520px){#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
