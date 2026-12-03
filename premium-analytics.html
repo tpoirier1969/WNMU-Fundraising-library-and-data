@@ -6,11 +6,11 @@
   <title>Premium Analytics · WNMU-TV PBS</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
   <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.194">
-  <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.284">
+  <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.286">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="config.js"></script>
-  <script defer src="assets/js/standalone-navigation.js?v=0.22.284"></script>
+  <script defer src="assets/js/standalone-navigation.js?v=0.22.286"></script>
   <script defer src="assets/js/one-sheet-analysis.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-analysis.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-historical-evidence.js?v=0.22.194"></script>
@@ -21,6 +21,16 @@
   <script defer src="assets/js/premium-analytics.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-visuals.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-impact-ui.js?v=0.22.194"></script>
+  <style>
+    .premium-view-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+    .premium-view-nav button{font:inherit;font-size:.9rem;font-weight:750;background:#fff;border:1px solid #cfdde5;border-radius:7px;color:#103a66;padding:8px 12px;cursor:pointer}
+    .premium-view-nav button.active{color:#fff;background:#103a66;border-color:#103a66}
+    [data-premium-pane][hidden]{display:none!important}
+    .premium-scope{display:flex!important;align-items:end;flex-wrap:wrap;gap:10px;padding:8px 12px}
+    .premium-scope .premium-status{flex:1 1 300px;margin:0}
+    [data-premium-pane] .premium-visual-grid{margin-top:0}
+    @media print{.premium-view-nav{display:none!important}}
+  </style>
 </head>
 <body>
   <div id="premium-access-gate" class="report-access-gate hidden"></div>
@@ -31,58 +41,38 @@
     </header>
     <div data-standalone-navigation data-active="premium" data-extras="reports,strategy,premium,premium-report"></div>
     <main class="premium-main">
-      <section class="premium-toolbar">
-        <label class="premium-field"><span>Import premium-cost reports (.xls/.xlsx)</span><input id="premium-file-input" type="file" multiple accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
-        <label class="premium-field"><span>View</span><select id="premium-fundraiser-filter"><option value="all">All imported fundraisers</option></select></label>
-        <button id="premium-refresh-library" class="premium-button" type="button">Refresh Program Library</button>
-        <label class="premium-field"><span>Import verified offer evidence (.json)</span><input id="premium-evidence-file-input" type="file" accept=".json,application/json"></label>
-        <button id="premium-clear-evidence" class="premium-button" type="button">Clear verified evidence</button>
-        <button id="premium-clear" class="premium-button" type="button">Clear browser premium data</button>
-        <div><div id="premium-import-count" class="premium-role">0 fundraiser reports stored</div><div id="premium-evidence-count" class="premium-role">0 verified offer records</div></div>
-        <div id="premium-status" class="premium-status">Checking administrator access…</div>
-      </section>
-
-      <section class="premium-section"><h2>Overview</h2><p>The exact selectable package is the accounting unit. Components such as DVD, book, mug or blanket are analytical tags and never receive duplicated revenue.</p><div id="premium-overview"></div></section>
-      <section class="premium-section premium-impact-section"><h2>Premium Impact</h2><p>This section asks a different question from Premium Performance: how much evidence do we actually have that premiums are influencing fundraising results, rather than merely being selected by donors who would have pledged anyway?</p><div id="premium-impact"></div></section>
-      <section id="premium-visual-dashboard" class="premium-section">
-        <h2>Visual analytics</h2>
-        <p>These graphs use the same fundraiser filter as the tables below. Exact premiums remain fundraiser-specific; package recipes can be compared across titles.</p>
-        <div class="premium-visual-grid">
-          <article class="premium-chart-card premium-chart-card-wide">
-            <div class="premium-chart-card-head"><div><h3>Premium Workhorses · Top 5</h3><p>Which exact premiums combine strong net dollars with broad donor response?</p></div></div>
-            <div id="premium-workhorse-list"></div>
-          </article>
-
-          <article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Net after premium by package composition</h3><p>Compares recurring recipes such as DVD + CD + Book.</p></div></div>
-            <div id="premium-composition-net-chart"></div>
-          </article>
-
-          <article class="premium-chart-card">
+      <nav class="premium-view-nav" aria-label="Premium analytics views"><button type="button" data-premium-view="economics" aria-pressed="false">Economics</button><button type="button" data-premium-view="performance" aria-pressed="false">Performance</button><button type="button" data-premium-view="relationships" aria-pressed="false">Programming Relationships</button><button type="button" data-premium-view="impact" aria-pressed="false">Impact</button><button type="button" data-premium-view="data" aria-pressed="false">Data Management</button></nav>
+      <section class="premium-toolbar premium-scope">        <label class="premium-field"><span>View</span><select id="premium-fundraiser-filter"><option value="all">All imported fundraisers</option></select></label>
+        <div id="premium-status" class="premium-status">Checking administrator access…</div></section>
+      <div id="premium-visual-dashboard">
+        <div data-premium-pane="economics" ><section class="premium-section"><h2>Overview</h2><p>The exact selectable package is the accounting unit. Components such as DVD, book, mug or blanket are analytical tags and never receive duplicated revenue.</p><div id="premium-overview"></div></section><section class="premium-section"><h2>Fundraiser premium economics</h2><p>Compares premium-taking behavior and premium expense drive by drive.</p><div id="premium-fundraiser-table"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
             <div class="premium-chart-card-head"><div><h3>Net with premium-cost burden</h3><p>High net is good; the cost percentage beside each bar shows how expensive that result was to generate.</p></div></div>
             <div id="premium-efficiency-chart"></div>
           </article>
-
-          <article class="premium-chart-card premium-chart-card-wide">
+<article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Premium take rate vs cost %</h3><p>More premium takers are only helpful if premium expense stays under control.</p></div></div>
+            <div id="premium-take-rate-chart"></div>
+          </article>
+<article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
               <div><h3>Fundraiser premium mix over time</h3><p>Stacked by normalized package composition.</p></div>
               <label class="premium-chart-control"><span>Value</span><select id="premium-mix-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="cost">Premium cost</option></select></label>
             </div>
             <div id="premium-mix-chart"></div>
           </article>
-
-          <article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Average pledge · premium vs no premium</h3><p>Shows an observed association between donor groups. It does not estimate premium lift.</p></div></div>
-            <div id="premium-average-pledge-chart"></div>
-            <p class="premium-causal-warning"><strong>Not a control-group comparison.</strong> Premium-takers may have pledged anyway, may have increased their gift to reach a premium level, or may simply have selected a premium after deciding how much to give.</p>
+<article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Brand / source economics</h3><p>WNMU/local vs PBS/national vs program/title premiums.</p></div></div>
+            <div id="premium-brand-grouped-chart"></div>
           </article>
-
-          <article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Premium take rate vs cost %</h3><p>More premium takers are only helpful if premium expense stays under control.</p></div></div>
-            <div id="premium-take-rate-chart"></div>
+<article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Share of premium pledges by brand / source</h3><p>A pie is useful here because these buckets are mutually exclusive.</p></div></div>
+            <div id="premium-brand-pie-chart"></div>
+          </article></div></section><section class="premium-section"><h2>Brand / source scope</h2><p>Breaks premiums into WNMU/local, PBS/national, program/title, and unclassified groups. Unclear items stay unclassified rather than being guessed.</p><div id="premium-brand-table"></div></section></div>
+        <div data-premium-pane="performance" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
+            <div class="premium-chart-card-head"><div><h3>Premium Workhorses · Top 5</h3><p>Which exact premiums combine strong net dollars with broad donor response?</p></div></div>
+            <div id="premium-workhorse-list"></div>
           </article>
-
-          <article class="premium-chart-card premium-chart-card-wide">
+<article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
               <div><h3>Exact premium ranking</h3><p>Rank the actual fundraiser-specific premium offers, not just their component categories.</p></div>
               <div class="premium-chart-control-row">
@@ -91,38 +81,52 @@
               </div>
             </div>
             <div id="premium-exact-ranking-chart"></div>
-          </article>
-
-          <article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Brand / source economics</h3><p>WNMU/local vs PBS/national vs program/title premiums.</p></div></div>
-            <div id="premium-brand-grouped-chart"></div>
-          </article>
-
-          <article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Share of premium pledges by brand / source</h3><p>A pie is useful here because these buckets are mutually exclusive.</p></div></div>
-            <div id="premium-brand-pie-chart"></div>
-          </article>
-
-          <article class="premium-chart-card premium-chart-card-wide">
+          </article></div></section><section class="premium-section"><h2>Exact premium packages</h2><p>One row per actual premium/package identity across the selected fundraiser history, with its normalized package composition alongside it.</p><div id="premium-package-table"></div></section><section class="premium-section"><h2>Category trends</h2><p>Looks at the component types inside premiums, such as DVD, CD, book, drinkware, or apparel. Bundle is not treated as a category here.</p><div class="premium-grid-two"><div id="premium-category-chart"></div><div id="premium-category-table"></div></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Net after premium by package composition</h3><p>Compares recurring recipes such as DVD + CD + Book.</p></div></div>
+            <div id="premium-composition-net-chart"></div>
+          </article></div></section><section class="premium-section"><h2>Package composition trends</h2><p>Groups different titles that use the same package recipe, such as DVD + CD + Book, while keeping each named premium separate for accounting.</p><div id="premium-composition-table"></div></section></div>
+        <div data-premium-pane="relationships" hidden><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
               <div><h3>Topic × package composition heat map</h3><p>Looks for combinations that repeatedly produce strong results.</p></div>
               <label class="premium-chart-control"><span>Value</span><select id="premium-heatmap-metric"><option value="net">Net after premium</option><option value="pledged">Pledged dollars</option><option value="pledges">Pledge count</option><option value="average">Average pledge</option><option value="costPercent">Premium cost %</option></select></label>
             </div>
             <div id="premium-topic-composition-heatmap"></div>
-          </article>
-        </div>
-      </section>
-
-      <section class="premium-section"><h2>Fundraiser premium economics</h2><p>Compares premium-taking behavior and premium expense drive by drive.</p><div id="premium-fundraiser-table"></div></section>
-      <section class="premium-section"><h2>Category trends</h2><p>Looks at the component types inside premiums, such as DVD, CD, book, drinkware, or apparel. Bundle is not treated as a category here.</p><div class="premium-grid-two"><div id="premium-category-chart"></div><div id="premium-category-table"></div></div></section>
-      <section class="premium-section"><h2>Package composition trends</h2><p>Groups different titles that use the same package recipe, such as DVD + CD + Book, while keeping each named premium separate for accounting.</p><div id="premium-composition-table"></div></section>
-      <section class="premium-section"><h2>Brand / source scope</h2><p>Breaks premiums into WNMU/local, PBS/national, program/title, and unclassified groups. Unclear items stay unclassified rather than being guessed.</p><div id="premium-brand-table"></div></section>
-      <section class="premium-section"><h2>Exact premium packages</h2><p>One row per actual premium/package identity across the selected fundraiser history, with its normalized package composition alongside it.</p><div id="premium-package-table"></div></section>
-      <section class="premium-section"><h2>Program + premium</h2><p>Current Program Library premium text is used as a historical proxy when it provides a credible match.</p><div id="premium-program-table"></div></section>
-      <section class="premium-section"><h2>Topic + premium</h2><p>Premium economics rolled up through the mapped Program Library topic.</p><div id="premium-topic-table"></div></section>
-      <section class="premium-section"><h2>Combined program / topic / premium context</h2><p id="premium-combined-status">Loading existing fundraiser analytics...</p><h3>Program context</h3><div id="premium-combined-program-table"></div><h3>Topic context</h3><div id="premium-combined-topic-table"></div></section>
-      <section class="premium-section"><h2>Data quality and mapping</h2><p>Separates documented facts, current-offer proxies, text inference, and unknowns rather than silently converting guesses into history.</p><div id="premium-quality"></div></section>
+          </article></div></section><section class="premium-section"><h2>Program + premium</h2><p>Current Program Library premium text is used as a historical proxy when it provides a credible match.</p><div id="premium-program-table"></div></section><section class="premium-section"><h2>Topic + premium</h2><p>Premium economics rolled up through the mapped Program Library topic.</p><div id="premium-topic-table"></div></section><section class="premium-section"><h2>Combined program / topic / premium context</h2><p id="premium-combined-status">Loading existing fundraiser analytics...</p><h3>Program context</h3><div id="premium-combined-program-table"></div><h3>Topic context</h3><div id="premium-combined-topic-table"></div></section></div>
+        <div data-premium-pane="impact" hidden><section class="premium-section premium-impact-section"><h2>Premium Impact</h2><p>This section asks a different question from Premium Performance: how much evidence do we actually have that premiums are influencing fundraising results, rather than merely being selected by donors who would have pledged anyway?</p><div id="premium-impact"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
+            <div class="premium-chart-card-head"><div><h3>Average pledge · premium vs no premium</h3><p>Shows an observed association between donor groups. It does not estimate premium lift.</p></div></div>
+            <div id="premium-average-pledge-chart"></div>
+            <p class="premium-causal-warning"><strong>Not a control-group comparison.</strong> Premium-takers may have pledged anyway, may have increased their gift to reach a premium level, or may simply have selected a premium after deciding how much to give.</p>
+          </article></div></section></div>
+        <div data-premium-pane="data" hidden><section class="premium-section"><h2>Premium data &amp; evidence</h2><div class="premium-toolbar">        <label class="premium-field"><span>Import premium-cost reports (.xls/.xlsx)</span><input id="premium-file-input" type="file" multiple accept=".xls,.xlsx,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+        <button id="premium-refresh-library" class="premium-button" type="button">Refresh Program Library</button>
+        <label class="premium-field"><span>Import verified offer evidence (.json)</span><input id="premium-evidence-file-input" type="file" accept=".json,application/json"></label>
+        <button id="premium-clear-evidence" class="premium-button" type="button">Clear verified evidence</button>
+        <button id="premium-clear" class="premium-button" type="button">Clear browser premium data</button>
+        <div><div id="premium-import-count" class="premium-role">0 fundraiser reports stored</div><div id="premium-evidence-count" class="premium-role">0 verified offer records</div></div></div></section><section class="premium-section"><h2>Data quality and mapping</h2><p>Separates documented facts, current-offer proxies, text inference, and unknowns rather than silently converting guesses into history.</p><div id="premium-quality"></div></section></div>
+      </div>
     </main>
   </div>
+  <script>
+    (() => {
+      const buttons = [...document.querySelectorAll('[data-premium-view]')];
+      const panes = [...document.querySelectorAll('[data-premium-pane]')];
+      function select(view, persist) {
+        if (!buttons.some(button => button.dataset.premiumView === view)) view = 'economics';
+        buttons.forEach(button => {
+          const active = button.dataset.premiumView === view;
+          button.classList.toggle('active', active);
+          button.setAttribute('aria-pressed', String(active));
+        });
+        panes.forEach(pane => { pane.hidden = pane.dataset.premiumPane !== view; });
+        if (persist) {
+          const url = new URL(location.href);
+          url.searchParams.set('view', view);
+          history.replaceState(null, '', url.toString());
+        }
+      }
+      buttons.forEach(button => button.addEventListener('click', () => select(button.dataset.premiumView, true)));
+      select(new URL(location.href).searchParams.get('view') || 'economics', false);
+    })();
+  </script>
 </body>
 </html>
