@@ -6945,3 +6945,30 @@ body.schedule-modal-dragging *{
 .workspace-subtab.active{background:#dce9f5;border-color:#99b9d5;color:#103a66}
 .workspace-button-row-main .workspace-tab{min-width:0;padding:9px 18px;box-shadow:none}
 @media(max-width:760px){.workspace-button-row-main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.workspace-button-row-main .workspace-tab{width:100%;padding:9px 6px;font-size:.9rem}.workspace-subnav{justify-content:flex-start}.workspace-subtab{flex:1 1 auto}}
+
+/* Compact application navigation; operational snapshot belongs to the selected schedule. */
+.workspace-switcher{padding:8px 12px;margin-top:7px;border-radius:12px;box-shadow:none}
+.workspace-button-row-main,.workspace-subnav{justify-content:flex-start}
+.workspace-button-row-main .workspace-tab{padding:7px 14px}
+.workspace-subnav{margin-top:6px;padding-top:5px}
+.workspace-subtab{padding:5px 10px}
+.topbar{padding:6px 10px;gap:8px}
+.topbar .brand-logo{width:55px}
+.topbar .brand-wrap{gap:9px}
+.topbar .brand-name{font-size:.85rem}
+.topbar-actions{gap:6px}
+.system-diagnostics{padding:9px 12px;margin-bottom:8px;background:#fff;border:1px solid var(--border);border-radius:9px}
+.system-diagnostics summary{font-weight:750;cursor:pointer;color:var(--pbs-blue-dark)}
+.system-diagnostics .status-line{margin-top:6px}
+.system-diagnostics .build-meta:not(.hidden){display:block!important}
+#home-drive-summary{width:100%;max-width:none;margin:0 0 8px;padding:8px 10px;box-shadow:none}
+#home-drive-summary .home-drive-summary-head{align-items:center;margin-bottom:5px}
+#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#home-drive-summary .home-drive-summary-card{padding:4px 7px;border-radius:6px}
+#home-drive-summary .home-drive-summary-value{font-size:.94rem}
+#home-drive-summary .home-drive-summary-label{font-size:.64rem;white-space:normal}
+#home-drive-summary .snapshot-ytd{margin-top:5px;font-size:.78rem;color:var(--muted)}
+#home-drive-summary .snapshot-ytd summary{cursor:pointer;font-weight:700}
+#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(6,minmax(0,1fr));margin-top:5px}
+@media(max-width:1100px){#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:640px){#home-drive-summary .home-drive-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-button-row-main .workspace-tab{padding:7px 6px}}
