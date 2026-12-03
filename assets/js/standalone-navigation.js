@@ -1,66 +1,44 @@
 (() => {
   'use strict';
-
   const placeholder = document.querySelector('[data-standalone-navigation]');
   if (!placeholder) return;
-
   const active = String(placeholder.dataset.active || '').trim();
-  const extras = new Set(
-    String(placeholder.dataset.extras || '')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean)
-  );
-
-  const core = [
-    ['wnmu-home', 'WNMU HOME', 'https://tpoirier1969.github.io/WNMU-Home/'],
-    ['library', 'Program Library', './?workspace=library'],
-    ['scheduling', 'Pledge Scheduling', './?workspace=scheduling'],
-    ['imports', 'Import Pledge Report', './?workspace=imports'],
-    ['performance', 'Performance Analytics', './?workspace=performance'],
-    ['comparison', 'Fundraiser Comparison Lab', './?workspace=comparison']
-  ];
-
-  const extraLinks = [
-    ['reports', 'Report Center', 'reports.html'],
-    ['strategy', 'Fundraiser Programming Strategy', 'programming-strategy.html'],
-    ['premium', 'Premium Analytics', 'premium-analytics.html'],
-    ['premium-report', 'Premium Report', 'premium-report.html']
-  ].filter(([key]) => extras.has(key));
-
+  const report = new URL(window.location.href).searchParams.get('report');
+  const dataActive = active === 'reports' && report === 'preflight';
+  const premiumActive = active === 'premium' || active === 'premium-report';
   const shell = document.createElement('div');
   shell.className = 'standalone-nav-shell';
-
   const nav = document.createElement('nav');
   nav.className = 'standalone-nav';
   nav.setAttribute('aria-label', 'WNMU Pledge navigation');
-
   const row = document.createElement('div');
   row.className = 'standalone-nav-row';
-
-  const addLink = ([key, label, href]) => {
+  const sub = document.createElement('div');
+  sub.className = 'standalone-nav-subrow';
+  function addLink(parent, label, href, selected = false, current = selected) {
     const link = document.createElement('a');
     link.className = 'standalone-nav-link';
     link.href = href;
     link.textContent = label;
-    if (key === active) {
-      link.classList.add('is-active');
-      link.setAttribute('aria-current', 'page');
-    }
-    row.appendChild(link);
-  };
-
-  core.forEach(addLink);
-
-  if (extraLinks.length) {
-    const divider = document.createElement('span');
-    divider.className = 'standalone-nav-divider';
-    divider.setAttribute('aria-hidden', 'true');
-    row.appendChild(divider);
-    extraLinks.forEach(addLink);
+    if (selected) link.classList.add('is-active');
+    if (current) link.setAttribute('aria-current', 'page');
+    parent.appendChild(link);
   }
-
-  nav.appendChild(row);
+  addLink(row, 'WNMU HOME', 'https://tpoirier1969.github.io/WNMU-Home/');
+  addLink(row, 'Program Library', './?workspace=library');
+  addLink(row, 'Fundraiser Scheduler', './?workspace=scheduling');
+  addLink(row, 'Analytics', './?workspace=performance', !dataActive, false);
+  addLink(row, 'Data Management', './?workspace=imports', dataActive, false);
+  if (dataActive) {
+    addLink(sub, 'Pledge Report Imports', './?workspace=imports');
+    addLink(sub, 'Data Health', 'reports.html?report=preflight', true);
+  } else {
+    addLink(sub, 'Performance', './?workspace=performance');
+    addLink(sub, 'Fundraiser Comparison', './?workspace=comparison');
+    addLink(sub, 'Premiums', 'premium-analytics.html', premiumActive, active === 'premium');
+    addLink(sub, 'Reports', 'reports.html', !premiumActive, active === 'reports' && !report);
+  }
+  nav.append(row, sub);
   shell.appendChild(nav);
   placeholder.replaceWith(shell);
 })();
