@@ -89,10 +89,13 @@
       .map((row)=>({
         label:`${row.description} · ${row.fundraiserLabel || ''}`,
         value:Number(row.estimatedNetAfterPremium)||0,
+        net:X.netAfterPremium(row),
+        cost:X.premiumCost(row),
         costPercent:Number(row.costPercentOfPledged)||0
       }));
     return C.horizontalBars(items,{
       formatter:C.money,
+      premiumCostStack:true,
       annotation:(item)=>`cost ${C.pct(item.costPercent)}`,
       ariaLabel:'Net after premium with premium cost percentage'
     });
@@ -131,11 +134,16 @@
     const items = rows.map((row)=>({
       label:`${row.description} · ${row.fundraiserLabel || ''}`,
       value: metric === 'workhorse' ? Number(row.workhorseScore)||0 : X.packageMetric(row,metric),
+      net:X.netAfterPremium(row),
+      cost:X.premiumCost(row),
       costPercent:Number(row.costPercentOfPledged)||0
     }));
     return C.horizontalBars(items,{
       formatter,
-      annotation: metric === 'costPercent' ? ()=>'' : (item)=>`cost ${C.pct(item.costPercent)}`,
+      premiumCostStack:metric === 'net' || metric === 'pledged',
+      annotation: (item) => metric === 'net' || metric === 'pledged'
+        ? `cost ${C.pct(item.costPercent)}`
+        : metric === 'costPercent' ? `cost ${C.money(item.cost,2)}` : `cost ${C.money(item.cost,2)} (${C.pct(item.costPercent)})`,
       ariaLabel:`${direction === 'bottom' ? 'Bottom' : 'Top'} exact premiums by ${metricLabel(metric)}`
     });
   }
