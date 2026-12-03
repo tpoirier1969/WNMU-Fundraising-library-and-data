@@ -61,6 +61,7 @@
     yearFilters: null,
     fundraiserOptions: [],
     fundraiserSort: 'year',
+    overview: false,
     search: '',
     evidence: 'all',
     metric: 'median',
@@ -1942,8 +1943,9 @@ function outlierSummary(values = []) {
     const scroll = dom.yearOptions.scrollTop;
     const options = visibleFundraisers().slice();
     const sort = state.fundraiserSort;
+    const hourly = item => item.minutes > 0 && item.income != null && !item.missing && !item.hourSource.startsWith('Imported') ? item.income * 60 / item.minutes : null;
     const chronological = (a,b) => b.year - a.year || SEASONS.indexOf(b.season) - SEASONS.indexOf(a.season) || String(b.start).localeCompare(String(a.start));
-    options.sort(sort === 'hours' ? (a,b) => (b.minutes ?? -1) - (a.minutes ?? -1) || chronological(a,b) : sort === 'income' ? (a,b) => (b.income ?? -1) - (a.income ?? -1) || chronological(a,b) : chronological);
+    options.sort(sort === 'rate' ? (a,b) => (hourly(b) ?? -1) - (hourly(a) ?? -1) || chronological(a,b) : sort === 'hours' ? (a,b) => (b.minutes ?? -1) - (a.minutes ?? -1) || chronological(a,b) : sort === 'income' ? (a,b) => (b.income ?? -1) - (a.income ?? -1) || chronological(a,b) : chronological);
     const chosen = new Set(Array.isArray(state.yearFilters) ? state.yearFilters : state.fundraiserOptions.map(x => x.key));
     const rows = options.map((item, index) => {
       const heading = sort === 'year' && (index === 0 || item.year !== options[index - 1].year) ? '<div class="fundraiser-year-heading">' + escapeHtml(item.year) + '</div>' : '';
@@ -1952,9 +1954,9 @@ function outlierSummary(values = []) {
       const detail = item.title && lookupKey(item.title) !== lookupKey(name) ? item.title + (dates ? ' · ' + dates : '') : dates;
       const hours = item.minutes == null ? '—' : (item.missing ? '≥ ' : '') + (item.minutes / 60).toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}) + ' h';
       const income = item.income == null ? '—' : formatMoney(item.income);
-      return heading + '<label class="topic-option fundraiser-option"><input type="checkbox" value="' + escapeHtml(item.key) + '"' + (chosen.has(item.key) ? ' checked' : '') + '><span class="fundraiser-option-name">' + escapeHtml(name) + (detail ? '<small>' + escapeHtml(detail) + '</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.hourSource + (item.missing ? '; ' + item.missing + ' duration(s) missing' : '')) + '">' + escapeHtml(hours) + (item.hourSource.startsWith('Imported') ? '<small>Reported only</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.incomeSource) + '">' + escapeHtml(income) + (item.broadcastOnly ? '<small>Broadcast only</small>' : '') + '</span></label>';
+      return heading + '<label class="topic-option fundraiser-option"><input type="checkbox" value="' + escapeHtml(item.key) + '"' + (chosen.has(item.key) ? ' checked' : '') + '><span class="fundraiser-option-name">' + escapeHtml(name) + (detail ? '<small>' + escapeHtml(detail) + '</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.hourSource + (item.missing ? '; ' + item.missing + ' duration(s) missing' : '')) + '">' + escapeHtml(hours) + (item.hourSource.startsWith('Imported') ? '<small>Reported only</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.incomeSource) + '">' + escapeHtml(income) + (item.broadcastOnly ? '<small>Broadcast only</small>' : '') + '</span><span class="fundraiser-option-number" title="Recorded income divided by scheduled pledge hours; unavailable for incomplete or imported-only hours">' + (hourly(item) == null ? '—' : escapeHtml(formatMoney(hourly(item)))) + '</span></label>';
     }).join('');
-    dom.yearOptions.innerHTML = '<div class="fundraiser-picker-toolbar"><button type="button" data-drive-select="all">Select all shown</button><button type="button" data-drive-select="none">Clear shown</button><label class="fundraiser-sort">Sort <select id="fundraiser-sort"><option value="year">Year</option><option value="hours">Hours ↓</option><option value="income">Income ↓</option></select></label></div><div class="fundraiser-column-head"><span>Fundraiser</span><span>Pledge hours</span><span>Recorded income</span></div>' + (rows || '<div class="empty">No fundraisers match the selected season.</div>') + '<div class="fundraiser-picker-note">Hours are scheduled pledge-program hours where available; imported-only history may omit unreported slots. ≥ indicates known hours with missing durations. Recorded income includes Broadcast, Online and Mail where tracked. The season filter limits the fundraisers shown; bulk selection affects only those shown.</div>';
+    dom.yearOptions.innerHTML = '<div class="fundraiser-picker-toolbar"><button type="button" data-drive-select="all">Select all shown</button><button type="button" data-drive-select="none">Clear shown</button><label class="fundraiser-sort">Sort <select id="fundraiser-sort"><option value="year">Year</option><option value="hours">Hours ↓</option><option value="income">Income ↓</option><option value="rate">$/hr ↓</option></select></label></div><div class="fundraiser-column-head"><span>Fundraiser</span><span>Pledge hours</span><span>Recorded income</span><span>$/hr raised</span></div>' + (rows || '<div class="empty">No fundraisers match the selected season.</div>') + '<div class="fundraiser-picker-note">Hours are scheduled pledge-program hours where available; imported-only history may omit unreported slots. ≥ indicates known hours with missing durations. Recorded income includes Broadcast, Online and Mail where tracked. The season filter limits the fundraisers shown; bulk selection affects only those shown.</div>';
     dom.yearOptions.querySelector('#fundraiser-sort').value = sort;
     dom.yearOptions.scrollTop = scroll;
     updateYearSummary();
