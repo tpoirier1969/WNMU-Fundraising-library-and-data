@@ -27,8 +27,9 @@
       pledgedDollars,
       totalPremiumCost,
       estimatedNetAfterPremium,
-      averagePledge: pledgeCount ? pledgedDollars / pledgeCount : 0,
-      costPercentOfPledged: pledgedDollars ? totalPremiumCost / pledgedDollars : 0
+      averagePledge: pledgeCount > 0 ? pledgedDollars / pledgeCount : null,
+      netPerPledge: pledgeCount > 0 ? estimatedNetAfterPremium / pledgeCount : null,
+      costPercentOfPledged: pledgedDollars > 0 ? totalPremiumCost / pledgedDollars : null
     };
   }
 
@@ -85,6 +86,7 @@
     if (metric === 'pledges') return a.pledgeCount;
     if (metric === 'cost') return a.totalPremiumCost;
     if (metric === 'average') return a.averagePledge;
+    if (metric === 'netPerPledge') return a.netPerPledge;
     if (metric === 'costPercent') return a.costPercentOfPledged;
     return a.estimatedNetAfterPremium;
   }
@@ -141,7 +143,7 @@
     const compositions = compositionTotals.map((item) => item.label);
     const values = topics.map((topic) => compositions.map((composition) => {
       const cellRows = mapped.filter((row) => row.topicPrimary === topic && row.packageCompositionLabel === composition);
-      return metricForRows(cellRows, metric);
+      return cellRows.length ? metricForRows(cellRows, metric) : null;
     }));
     return { topics, compositions, values };
   }
