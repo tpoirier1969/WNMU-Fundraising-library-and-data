@@ -1,0 +1,32 @@
+/* Common analytics presentation. Loaded by the main application, the Performance shadow root, and Premium Analytics. */
+:root,:host{--analysis-navy:#103a66;--analysis-ink:#1e3140;--analysis-border:#d6e4ea;--analysis-muted:#5f7383;--analysis-panel:#fff;--analysis-radius:9px;--analysis-gap:10px}
+.analytics-root,.fc-shell,.premium-shell .premium-main{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--analysis-ink);max-width:none;margin:0;padding:4px 0 20px}
+.premium-shell .premium-main{padding:8px 14px 20px}
+.analytics-root .analytics-workspace-intro,.fc-shell .fc-head,.premium-shell .premium-workspace-intro{background:none;border:0;border-radius:0;box-shadow:none;padding:3px 0 6px!important;margin:0 0 4px}
+.analytics-root .analytics-workspace-intro h2,.fc-shell .fc-head h2,.premium-shell .premium-workspace-intro h2{font-size:1.25rem;line-height:1.25;color:#0c3159;margin:0}
+.analytics-root .question-picker,.fc-shell .fc-view-nav,.premium-shell .premium-view-nav{display:block;background:#fff;border:1px solid var(--analysis-border);border-radius:var(--analysis-radius);padding:8px 10px;margin:0 0 8px;box-shadow:none}
+.fc-shell .fc-view-nav,.premium-shell .premium-view-nav,.analytics-root .analysis-categories,.analytics-root .analysis-views{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.analytics-root .analysis-category,.fc-shell .fc-view-nav button,.premium-shell .premium-view-nav button{border:1px solid #cfdde5;border-radius:7px;background:#fff;color:var(--analysis-navy);padding:7px 12px;font:inherit;font-size:.9rem;font-weight:750;line-height:1.25;white-space:normal}
+.analytics-root .analysis-category.active,.fc-shell .fc-view-nav button.active,.premium-shell .premium-view-nav button.active{color:#fff;background:var(--analysis-navy);border-color:var(--analysis-navy)}
+.analytics-root .compact-filter-card,.fc-shell .fc-controls,.premium-shell .premium-scope{border-radius:var(--analysis-radius);padding:9px 11px;margin:0 0 8px;box-shadow:none}
+.analytics-root .compact-filter-card.exploratory{border-color:#e8b5bd}
+.analytics-root .filter-grid input,.analytics-root .filter-grid select,.analytics-root .topic-picker summary,.fc-shell .fc-controls select,.fc-shell .fc-controls button,.premium-shell .premium-field select{font-size:.86rem;border-radius:7px;min-height:34px;padding:6px 9px}
+.analytics-root .detail,.analytics-root .panel,.analytics-root .overview-panel,.fc-shell .fc-panel,.fc-shell .fc-picker,.fc-shell .fc-summary-card,.premium-shell .premium-section,.premium-shell .premium-chart-card{border-radius:var(--analysis-radius);box-shadow:none}
+.analytics-root .detail{overflow:visible}
+.analytics-root .inside{padding:10px;gap:var(--analysis-gap)}
+.analytics-root .split,.analytics-root .detail.seasonal-view .split{grid-template-columns:minmax(0,1fr);gap:var(--analysis-gap)}
+.analytics-root .detail.seasonal-view .split .panel + .panel{margin-top:0}
+.analytics-root .analysis-findings summary{cursor:pointer;color:var(--analysis-navy);font-size:.9rem;font-weight:750}
+.analytics-root .analysis-findings .read{margin-top:8px}
+.analytics-root .analysis-guidance-slot:empty{display:none}
+.analytics-root .analysis-guidance-slot>div{margin-bottom:0}
+.analytics-root .notice{padding:8px 10px;border-radius:var(--analysis-radius);margin:0 0 8px;font-size:.85rem}
+.analytics-root .analytics-coverage{background:transparent;border:0;padding:3px 0;color:var(--analysis-muted);font-size:.78rem}
+.analytics-root .analytics-coverage summary{cursor:pointer}.analytics-root .analytics-coverage details>div{padding:6px 0;line-height:1.45}
+.premium-shell .premium-topbar{position:static;margin:8px 14px 0;padding:6px 10px;border:1px solid var(--analysis-border);border-top:3px solid #1d5f96;border-radius:12px;background:linear-gradient(180deg,#fff,#f1f7fb)}
+.premium-shell .premium-brand{gap:9px}.premium-shell .premium-brand img{width:55px}.premium-shell .premium-brand h1{font-size:1.05rem;color:#103a66}
+.premium-shell .standalone-nav-shell{max-width:none;width:100%;padding:0 14px;margin-top:7px}
+.premium-shell .premium-section{padding:11px;margin-bottom:10px}.premium-shell .premium-visual-grid{gap:10px}
+.premium-shell .premium-chart-card{padding:11px}.premium-shell .premium-section h2,.fc-shell .fc-panel h3,.analytics-root .panel h3{font-size:1rem;line-height:1.3}
+@media(max-width:760px){.premium-shell .premium-main{padding:8px 10px 16px}.premium-shell .premium-topbar{margin:6px 10px 0}.premium-shell .standalone-nav-shell{padding:0 10px}.analytics-root .analysis-category,.fc-shell .fc-view-nav button,.premium-shell .premium-view-nav button{flex:1 1 auto}}
+@media print{.premium-shell .premium-topbar,.premium-shell .premium-view-nav{display:none!important}}
