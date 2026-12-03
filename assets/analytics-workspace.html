@@ -229,6 +229,23 @@
     .season-mix-legend{padding:5px 8px}
     .scope-note{margin:4px 0 6px}
     @media(max-width:760px){.compact-filter-grid .field{max-width:none}.analysis-category,.analysis-view{flex:1 1 auto}}
+    /* Fundraiser-level selector: larger comparable columns without expanding the toolbar. */
+    #year-options.fundraiser-options{width:min(680px,90vw);max-width:90vw;max-height:480px;overflow:auto;padding:8px}
+    .fundraiser-picker-toolbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:7px}
+    .fundraiser-picker-toolbar button{font-size:.78rem;padding:5px 7px;border-radius:6px}
+    .fundraiser-sort{display:flex;gap:5px;align-items:center;margin-left:auto;text-transform:none}
+    .fundraiser-sort select{width:auto;max-width:145px;padding:5px}
+    .fundraiser-column-head,.fundraiser-option{display:grid;grid-template-columns:20px minmax(150px,1fr) minmax(85px,.45fr) minmax(110px,.65fr);gap:8px;align-items:center}
+    .fundraiser-column-head{font-size:.74rem;font-weight:800;color:var(--muted);padding:5px 4px;border-bottom:1px solid var(--line)}
+    .fundraiser-column-head span:first-child{grid-column:2}
+    .fundraiser-column-head span:not(:first-child),.fundraiser-option-number{text-align:right}
+    .fundraiser-year-heading{font-size:.75rem;font-weight:850;color:var(--muted);background:var(--soft);padding:4px 6px;margin-top:4px}
+    .fundraiser-option{padding:7px 4px;border-bottom:1px solid #e7eef2}
+    .fundraiser-option input{margin:0;justify-self:center}
+    .fundraiser-option small{display:block;font-weight:500;color:var(--muted);font-size:.72rem;line-height:1.25}
+    .fundraiser-option-number{white-space:nowrap;font-variant-numeric:tabular-nums}
+    .fundraiser-picker-note{font-size:.73rem;color:var(--muted);line-height:1.4;padding:8px 4px}
+    @media(max-width:600px){#year-options.fundraiser-options{width:100%;max-width:100%}.fundraiser-column-head,.fundraiser-option{grid-template-columns:16px minmax(80px,1fr) minmax(55px,.5fr) minmax(75px,.65fr);gap:4px;font-size:.77rem}}
 </style>
 <div class="analytics-root">
   <div class="analytics-workspace-intro">
@@ -265,10 +282,10 @@
         <select id="season"></select>
       </div>
       <div class="field" data-filter-key="year">
-        <label>Years included</label>
+        <label>Fundraisers included</label>
         <details id="year-picker" class="topic-picker">
-          <summary id="year-summary">All years</summary>
-          <div id="year-options" class="topic-options"></div>
+          <summary id="year-summary">All fundraisers</summary>
+          <div id="year-options" class="topic-options fundraiser-options"></div>
         </details>
       </div>
       <div class="field grow" data-filter-key="search">
