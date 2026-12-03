@@ -46,7 +46,9 @@
   }
 
   const persistedWorkspace = readPersistedWorkspace();
-  if (persistedWorkspace) state.activeWorkspace = persistedWorkspace;
+  const requestedWorkspace = new URL(window.location.href).searchParams.get('workspace') || '';
+  if (isKnownWorkspaceId(requestedWorkspace)) state.activeWorkspace = requestedWorkspace;
+  else if (persistedWorkspace) state.activeWorkspace = persistedWorkspace;
 
   function normalizeId(value = '') {
     return String(value || '').trim().toLowerCase();
