@@ -2457,9 +2457,9 @@ function outlierSummary(values = []) {
       read: startTimeRead,
       columns: [
         ['Start time', (row) => labelWithMixCell(row), '', (row) => startTimeSortKey(row)],
-        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis', (row) => row.medianRate || 0],
-        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money', (row) => row.averageRate || 0],
-        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money', (row) => row.pooledRate || 0],
+        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis', (row) => row.fundraiserCount ? row.medianRate : null],
+        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money', (row) => row.fundraiserCount ? row.averageRate : null],
+        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money', (row) => row.fundraiserCount ? row.pooledRate : null],
         ['Total $', (row) => formatMoney(row.dollars), 'money', (row) => row.dollars],
         ['Pledges', (row) => formatNumber(row.pledges), 'num', (row) => row.pledges],
         ['Broadcasts', (row) => formatNumber(row.broadcasts), 'num', (row) => row.broadcasts],
@@ -2484,6 +2484,7 @@ function outlierSummary(values = []) {
         ['Total $', (row) => formatMoney(row.dollars), 'money', (row) => row.dollars],
         ['Median / airing', (row) => formatMoney(row.median), 'money emphasis', (row) => row.median],
         ['Avg / airing', (row) => formatMoney(row.avg), 'money', (row) => row.avg],
+        ['Pledges', (row) => formatNumber(row.pledges), 'num', (row) => row.pledges],
         ['Broadcasts', (row) => formatNumber(row.broadcasts), 'num', (row) => row.broadcasts],
         ['Season mix', (row) => escapeHtml(row.mix), '', (row) => row.seasons || 0]
       ]
@@ -2496,7 +2497,7 @@ function outlierSummary(values = []) {
       tableNote: 'Uses the selected season/year/search and advanced filters at the top of the page.',
       rows: rowsTopicOverview,
       metricDriven: true,
-      read: topicRead,
+      read: (rows) => rows.length ? `${formatNumber(rows.length)} topics match. Ranked by ${metricLabel().toLowerCase()}:<br>${topRowsText(rows)}<br><br>This overview uses imported airing-level results, not fundraiser-balanced hourly rates.` : 'No topic records match the current filters.',
       columns: [
         ['Topic', (row) => groupTitleDetailCell(row), 'analytics-left', (row) => row.title],
         ['Median / airing', (row) => formatMoney(row.median), 'money emphasis analytics-left', (row) => row.median],
@@ -2547,9 +2548,9 @@ function outlierSummary(values = []) {
       read: topicRead,
       columns: [
         ['Topic', (row) => groupTitleDetailCell(row), 'analytics-left', (row) => row.title],
-        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis analytics-left', (row) => row.medianRate],
-        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money analytics-left', (row) => row.averageRate],
-        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money analytics-left', (row) => row.pooledRate],
+        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis analytics-left', (row) => row.fundraiserCount ? row.medianRate : null],
+        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money analytics-left', (row) => row.fundraiserCount ? row.averageRate : null],
+        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money analytics-left', (row) => row.fundraiserCount ? row.pooledRate : null],
         ['Rate evidence', (row) => `${formatNumber(row.fundraiserCount || 0)} drives · ${formatNumber(row.rateAirings || 0)} valid · ${formatNumber(row.titleCount || 0)} titles`, 'analytics-left', (row) => row.rateAirings || 0],
         ['Total $', (row) => formatMoney(row.dollars), 'money analytics-left', (row) => row.dollars],
         ['Broadcasts', (row) => formatNumber(row.broadcasts), 'num analytics-left', (row) => row.broadcasts],
@@ -2572,9 +2573,9 @@ function outlierSummary(values = []) {
       read: secondaryTopicRead,
       columns: [
         ['Secondary topic', (row) => groupTitleDetailCell(row), 'analytics-left', (row) => row.title],
-        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis analytics-left', (row) => row.medianRate],
-        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money analytics-left', (row) => row.averageRate],
-        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money analytics-left', (row) => row.pooledRate],
+        ['Median $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.medianRate) : '—', 'money emphasis analytics-left', (row) => row.fundraiserCount ? row.medianRate : null],
+        ['Avg $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.averageRate) : '—', 'money analytics-left', (row) => row.fundraiserCount ? row.averageRate : null],
+        ['Pooled $ / pledge hr', (row) => row.fundraiserCount ? formatMoney(row.pooledRate) : '—', 'money analytics-left', (row) => row.fundraiserCount ? row.pooledRate : null],
         ['Rate evidence', (row) => `${formatNumber(row.fundraiserCount || 0)} drives · ${formatNumber(row.rateAirings || 0)} valid · ${formatNumber(row.titleCount || 0)} titles`, 'analytics-left', (row) => row.rateAirings || 0],
         ['Total $', (row) => formatMoney(row.dollars), 'money analytics-left', (row) => row.dollars],
         ['Broadcasts', (row) => formatNumber(row.broadcasts), 'num analytics-left', (row) => row.broadcasts],
@@ -3259,7 +3260,13 @@ function outlierSummary(values = []) {
     const sort = state.tableSort || {};
     if (sort.question !== state.question || sort.index == null || !columns[sort.index]) return rows;
     const direction = sort.direction === 'desc' ? -1 : 1;
-    return [...rows].sort((a, b) => direction * compareSortValues(sortValue(a, columns[sort.index]), sortValue(b, columns[sort.index])));
+    return [...rows].sort((a, b) => {
+      const left = sortValue(a, columns[sort.index]);
+      const right = sortValue(b, columns[sort.index]);
+      const missing = value => value == null || value === '' || value === '—';
+      if (missing(left) || missing(right)) return missing(left) === missing(right) ? 0 : missing(left) ? 1 : -1;
+      return direction * compareSortValues(left, right);
+    });
   }
 
   function renderTable(rows, columns) {
