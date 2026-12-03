@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Premium Analytics · WNMU-TV PBS</title>
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
-  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.290">
+  <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.291">
   <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.286">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -17,9 +17,9 @@
   <script defer src="assets/js/premium-data.js?v=0.22.275"></script>
   <script defer src="assets/js/premium-evidence-ui.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-chart-analysis.js?v=0.22.194"></script>
-  <script defer src="assets/js/premium-charts.js?v=0.22.194"></script>
+  <script defer src="assets/js/premium-charts.js?v=0.22.291"></script>
   <script defer src="assets/js/premium-analytics.js?v=0.22.194"></script>
-  <script defer src="assets/js/premium-visuals.js?v=0.22.194"></script>
+  <script defer src="assets/js/premium-visuals.js?v=0.22.291"></script>
   <script defer src="assets/js/premium-impact-ui.js?v=0.22.194"></script>
   <style>
     .premium-view-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -46,7 +46,7 @@
         <div id="premium-status" class="premium-status">Checking administrator access…</div></section>
       <div id="premium-visual-dashboard">
         <div data-premium-pane="economics" ><section class="premium-section"><h2>Overview</h2><p>The exact selectable package is the accounting unit. Components such as DVD, book, mug or blanket are analytical tags and never receive duplicated revenue.</p><div id="premium-overview"></div></section><section class="premium-section"><h2>Fundraiser premium economics</h2><p>Compares premium-taking behavior and premium expense drive by drive.</p><div id="premium-fundraiser-table"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
-            <div class="premium-chart-card-head"><div><h3>Net with premium-cost burden</h3><p>High net is good; the cost percentage beside each bar shows how expensive that result was to generate.</p></div></div>
+            <div class="premium-chart-card-head"><div><h3>Net with premium-cost burden</h3><p>Blue shows net income; amber shows reported premium cost. The labels show dollar amounts and cost percentage.</p></div></div>
             <div id="premium-efficiency-chart"></div>
           </article>
 <article class="premium-chart-card">
@@ -74,7 +74,7 @@
           </article>
 <article class="premium-chart-card premium-chart-card-wide">
             <div class="premium-chart-card-head">
-              <div><h3>Exact premium ranking</h3><p>Rank the actual fundraiser-specific premium offers, not just their component categories.</p></div>
+              <div><h3>Exact premium ranking</h3><p>Rank individual premium offers. Net and pledged-dollar views show net retained and reported cost in the same bar.</p></div>
               <div class="premium-chart-control-row">
                 <label class="premium-chart-control"><span>Rank by</span><select id="premium-rank-metric"><option value="net">Net after premium</option><option value="workhorse">Workhorse score</option><option value="pledges">Pledge count</option><option value="average">Average pledge</option><option value="costPercent">Premium cost %</option><option value="pledged">Pledged dollars</option></select></label>
                 <label class="premium-chart-control"><span>Show</span><select id="premium-rank-direction"><option value="top">Top</option><option value="bottom">Bottom</option></select></label>
