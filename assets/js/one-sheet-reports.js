@@ -719,12 +719,12 @@
 
   function scheduleOptionLabel(schedule) {
     const analysis = analysisFor(schedule);
-    return `${schedule.title} · ${formatDate(schedule.startDate)}–${formatDate(schedule.endDate, false)} · ${hours(analysis?.scheduledMinutes || 0)} · ${money(analysis?.broadcastDollars || 0)}`;
+    return `${schedule.title} · ${formatDate(schedule.startDate)}–${formatDate(schedule.endDate, false)} · ${hours(analysis?.scheduledMinutes || 0)} · ${money(analysis?.broadcastDollars || 0)} Broadcast · ${Number(analysis?.scheduledMinutes) > 0 ? money(Number(analysis.broadcastDollars || 0) * 60 / Number(analysis.scheduledMinutes)) : '—'}/hr`;
   }
 
   function schedulePickerDetails(schedule) {
     const analysis = analysisFor(schedule);
-    return `${formatDate(schedule.startDate)}–${formatDate(schedule.endDate, false)} · ${hours(analysis?.scheduledMinutes || 0)} · ${money(analysis?.broadcastDollars || 0)} Broadcast`;
+    return `${formatDate(schedule.startDate)}–${formatDate(schedule.endDate, false)} · ${hours(analysis?.scheduledMinutes || 0)} · ${money(analysis?.broadcastDollars || 0)} Broadcast · ${Number(analysis?.scheduledMinutes) > 0 ? money(Number(analysis.broadcastDollars || 0) * 60 / Number(analysis.scheduledMinutes)) : '—'}/hr`;
   }
 
   function comparisonSchedules() {
