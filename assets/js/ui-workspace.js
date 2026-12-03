@@ -306,6 +306,7 @@
     analyticsButton?.setAttribute('aria-expanded', String(analyticsActive));
     document.getElementById('analytics-subnav')?.classList.toggle('hidden', !analyticsActive);
     document.getElementById('data-management-subnav')?.classList.toggle('hidden', workspace.id !== 'imports');
+    document.getElementById('workspace-secondary-navigation')?.classList.toggle('hidden', !analyticsActive && workspace.id !== 'imports');
 
     els.workspacePanes.forEach((pane) => {
       pane.classList.toggle('hidden', pane.dataset.workspacePane !== workspace.id);
