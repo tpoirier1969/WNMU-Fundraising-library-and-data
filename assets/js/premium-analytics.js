@@ -94,9 +94,10 @@
     const rank = $('#premium-strategy-rank');
     const host = $('#premium-strategy-table');
     if (!topic || !rank || !host) return;
-    const selected = !linkedTopicInitialized && linkedParams.has('topic') ? linkedParams.get('topic') : topic.value || 'all';
+    const requested = !linkedTopicInitialized && linkedParams.has('topic') ? linkedParams.get('topic') : topic.value || 'all';
     linkedTopicInitialized = true;
     const topics = [...new Set(s.mappedRows.map(row => row.topicPrimary || 'Unmapped topic'))].sort((a,b)=>a.localeCompare(b));
+    const selected = topics.find(label=>label.toLowerCase()===String(requested).toLowerCase()) || requested;
     topic.innerHTML = '<option value="all">All topics</option>' + topics.map(label=>`<option value="${esc(label)}">${esc(label)}</option>`).join('');
     if (selected !== 'all' && !topics.includes(selected)) topic.insertAdjacentHTML('beforeend',`<option value="${esc(selected)}">${esc(selected)} (no matching data)</option>`);
     topic.value = selected;
@@ -111,9 +112,10 @@
     });
     const rowHtml = rows.map(row=>`<tr><td><strong>${esc(row.label)}</strong></td><td>${num(row.pledgeCount)}</td><td>${num(row.fundraiserCount)}</td><td>${money(row.averagePledge,2)}</td><td>${money(row.costPerPledge,2)}</td><td><strong>${money(row.netPerPledge,2)}</strong></td><td>${pct(row.costPercentOfPledged)}</td><td>${money(row.estimatedNetAfterPremium)}</td></tr>`);
     const keyScope = $('#premium-fundraiser-filter')?.value || 'all';
-    const perf = new URLSearchParams({workspace:'performance',analyticsTopic:topic.value==='all'?'':topic.value});
-    if (keyScope==='__linked__') linkedKeys.forEach(key=>perf.append('analyticsFundraiser',key));
-    else if (keyScope!=='all') perf.append('analyticsFundraiser',keyScope);
+    const perf = new URLSearchParams({workspace:'performance',analyticsTopic:topic.value==='all'?'':topic.value,analyticsScoped:'1'});
+    if (keyScope==='__linked__') [...new Set(s.imports.map(item=>item.fundraiser?.key).filter(Boolean))].forEach(key=>perf.append('analyticsFundraiser',key));
+    else if (keyScope==='all') [...new Set(s.imports.map(item=>item.fundraiser?.key).filter(Boolean))].forEach(key=>perf.append('analyticsFundraiser',key));
+    else perf.append('analyticsFundraiser',keyScope);
     host.innerHTML = table(['Premium type','Pledges','Fundraisers','Avg pledge','Cost / pledge','Net / pledge','Cost %','Total net'],rowHtml,{minWidth:800}) + '<p><a class="premium-button" href="./?'+esc(perf.toString())+'" target="_blank" rel="noopener">View related program performance</a></p>';
     const chart = $('#premium-strategy-chart');
     const C = window.WNMUPremiumCharts;
