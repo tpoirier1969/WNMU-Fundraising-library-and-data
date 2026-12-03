@@ -1129,11 +1129,14 @@ function medianValue(values = []) {
       const unusual = outlierShortLabel(strength);
       return `<td style="background:rgba(29,95,150,${alpha})"><strong>${escapeHtml(hoursLabel(minutes))}</strong><span>Median ${escapeHtml(money(strength.median))}</span><small>Avg ${escapeHtml(money(strength.avg))} · ${number(strength.count)} results</small><small>Total ${escapeHtml(money(dollars))}${unusual ? ` · ${escapeHtml(unusual)}` : ''}</small></td>`;
     }).join('')}</tr>`).join('');
+    const linkParams = new URLSearchParams({workspace:'performance',analyticsTopic:wanted,analyticsSeason:state.season});
+    analyses.forEach(item=>linkParams.append('analyticsDrive',String(item.schedule.id)));
+    const relatedLinks = '<a class="ghost" href="./?'+escapeHtml(linkParams.toString())+'" target="_blank" rel="noopener">Program performance</a>';
     const mode = useSecondary ? 'Certified subtopic breakdown' : 'Program-title breakdown';
     const note = useSecondary
       ? 'Median $/airing is the primary strength signal. Program titles are listed beneath each subtopic; average, total dollars, sample size and unusual results remain visible.'
       : 'Median $/airing is the primary strength signal. This topic defaults to program titles; subtopics are only used after the taxonomy is certified as analytically meaningful.';
-    return `<section class="fc-panel fc-topic-drill"><div class="fc-panel-head"><div><h3>${escapeHtml(wanted)} drill-down</h3><span>${escapeHtml(mode)} · ${escapeHtml(note)}</span></div><button type="button" class="ghost fc-topic-drill-close" id="fc-topic-drill-close">Close</button></div>${rows.length ? `<div class="fc-table-wrap"><table class="fc-topic-drill-table"><thead><tr><th>${escapeHtml(useSecondary ? 'Subtopic' : 'Program')}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="fc-chart-empty">No scheduled programs in this topic for the selected fundraisers.</div>'}</section>`;
+    return `<section class="fc-panel fc-topic-drill"><div class="fc-panel-head"><div><h3>${escapeHtml(wanted)} drill-down</h3><span>${escapeHtml(mode)} · ${escapeHtml(note)}</span></div><div class="fc-topic-linked-actions">${relatedLinks}<button type="button" class="ghost fc-topic-drill-close" id="fc-topic-drill-close">Close</button></div></div>${rows.length ? `<div class="fc-table-wrap"><table class="fc-topic-drill-table"><thead><tr><th>${escapeHtml(useSecondary ? 'Subtopic' : 'Program')}</th>${head}</tr></thead><tbody>${body}</tbody></table></div>` : '<div class="fc-chart-empty">No scheduled programs in this topic for the selected fundraisers.</div>'}</section>`;
   }
 
   function calendarDays(analysis = {}) {
