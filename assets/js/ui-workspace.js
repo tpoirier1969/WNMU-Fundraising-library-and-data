@@ -280,7 +280,7 @@
     return constants.WORKSPACES.find((workspace) => workspace.id === id) || constants.WORKSPACES[0];
   }
 
-  function setWorkspace(workspaceId) {
+  function setWorkspace(workspaceId, options = {}) {
     const workspace = workspaceById(workspaceId);
     if (workspace.adminOnly && !App.auth?.canEdit?.()) {
       setNotice(`${workspace.label} is available to Admin users only.`);
@@ -316,7 +316,7 @@
         .then(() => refreshScheduleBroadcastResults(true));
     }
     if (workspace.id === 'imports') void App.importsUi?.ensureReady();
-    if (workspace.id === 'performance') void App.analyticsUi?.ensureReady();
+    if (workspace.id === 'performance') void App.analyticsUi?.ensureReady(options);
     if (workspace.id === 'comparison') void App.fundraiserComparisonUi?.ensureReady();
   }
 
@@ -339,11 +339,11 @@
 
   function bindEvents() {
     els.workspaceButtons.forEach((button) => {
-      button.addEventListener('click', () => setWorkspace(button.dataset.workspaceButton));
+      button.addEventListener('click', () => setWorkspace(button.dataset.workspaceButton, button.dataset.workspaceButton === 'performance' ? {overview:false} : {}));
     });
 
     document.getElementById('analytics-group-button')?.addEventListener('click', () => {
-      if (state.activeWorkspace !== 'performance' && state.activeWorkspace !== 'comparison') setWorkspace('performance');
+      setWorkspace('performance', {overview:true});
     });
     document.querySelectorAll('[data-workspace-launch]').forEach((button) => {
       button.addEventListener('click', () => handlePlaceholderAction(button));
