@@ -117,7 +117,7 @@
         <td>${money(row.estimatedNetAfterPremium)}</td>
       </tr>`);
 
-    const categoryRows = s.categories.map((row) => `
+    const categoryRows = A.premiumTypeAnalysis(s.mappedRows).map((row) => `
       <tr>
         <td><strong>${esc(row.category)}</strong></td>
         <td>${num(row.distinctPackages)}</td>
@@ -130,7 +130,7 @@
         <td>${money(row.estimatedNetAfterPremium)}</td>
       </tr>`);
 
-    const compositionRows = (s.compositions || []).map((row) => `
+    const compositionRows = A.bundleTopicAnalysis(s.mappedRows).map((row) => `
       <tr>
         <td><strong>${esc(row.label)}</strong></td>
         <td>${num(row.distinctPackages)}</td>
@@ -237,17 +237,17 @@
         </section>
 
         <section>
-          <div class="section-heading"><h2>Category trends</h2><p>Component categories overlap and should not be summed together.</p></div>
+          <div class="section-heading"><h2>Premium types</h2><p>Each named package is counted once, with bundles treated as a single type.</p></div>
           ${table(
-            ['Category','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+            ['Premium type','Packages','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
             categoryRows
           )}
         </section>
 
         <section>
-          <div class="section-heading"><h2>Package composition trends</h2><p>Compares recurring package recipes across titles and drives.</p></div>
+          <div class="section-heading"><h2>Bundles by topic</h2><p>Uses mapped program topics; uncertain or unmapped offers remain separate.</p></div>
           ${table(
-            ['Package composition','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
+            ['Bundle topic','Exact packages','Titles','Fundraisers','Pledges','Pledged','Avg pledge','Premium cost','Cost %','Net after premium'],
             compositionRows
           )}
         </section>
