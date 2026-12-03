@@ -2905,6 +2905,7 @@ function outlierSummary(values = []) {
     state.scheduleRecords = buildScheduleRecords(state.schedules, libraryRows, state.records);
     state.driveSeasonRecords = buildDriveSeasonRecords(state.schedules, state.records);
     state.fundraiserOptions = buildFundraiserOptions();
+    applyLinkedAnalysis();
     rebuildFilterOptions();
     render();
     const scheduleLiveCount = state.scheduleRecords.filter((record) => record.breakMode === 'live').length;
@@ -2927,6 +2928,45 @@ function outlierSummary(values = []) {
         : '';
       note(`Loaded ${formatNumber(state.records.length)} usable pledge airing records. Unambiguous schedules: ${formatNumber(state.scheduleAudit.activeSchedules || 0)} of ${formatNumber(state.scheduleAudit.rawSchedules || 0)}.${duplicateNote}${placementDuplicateNote} Schedule-derived rows: ${formatNumber(schedulePlacementCount)}. Explicit break-mode rows: ${formatNumber(scheduleBreakModeCount)} (${formatNumber(scheduleLiveCount)} Live). Break-mode source: saved program placements.${durationNote}`);
     }
+  }
+
+  let linkedAnalysisApplied = false;
+  function applyLinkedAnalysis() {
+    if (linkedAnalysisApplied) return;
+    linkedAnalysisApplied = true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('workspace') !== 'performance' || !params.has('analyticsTopic')) return;
+    const topic = params.get('analyticsTopic') || '';
+    const known = [...new Set(state.records.map(record=>record.topic).filter(Boolean))];
+    const matched = known.find(value=>lookupKey(value)===lookupKey(topic));
+    if (topic && !matched) {
+      note('Linked topic was not found in the imported airing history. No topic results were selected.', 'warn');
+      state.search = '__No matching linked topic__';
+      if (dom.search) dom.search.value = state.search;
+    } else {
+      state.topicFilters = matched ? [matched] : [];
+    }
+    const season = params.get('analyticsSeason');
+    if (SEASONS.includes(season)) state.season = season;
+    const drives = new Set(params.getAll('analyticsDrive'));
+    const keys = new Set(params.getAll('analyticsFundraiser'));
+    if (drives.size || keys.size) state.yearFilters = state.fundraiserOptions.filter(item=>{
+      const month = ({March:'03',June:'06',August:'08',December:'12'})[item.season];
+      return drives.has(String(item.schedule?.id || '')) || keys.has(item.year+'-'+month);
+    }).map(item=>item.key);
+    state.question = 'programs';
+    state.overview = false;
+    state.metric = 'median';
+  }
+
+  function premiumStrategyLink(topic, selectedOptions = state.fundraiserOptions) {
+    if (!App.auth?.canEdit?.() || !topic) return '';
+    const params = new URLSearchParams({view:'performance',topic});
+    const months = {March:'03',June:'06',August:'08',December:'12'};
+    const scoped = selectedOptions.filter(item=>(!Array.isArray(state.yearFilters)||state.yearFilters.includes(item.key)) && (state.season==='all'||item.season===state.season));
+    [...new Set(scoped.map(item=>months[item.season] ? item.year+'-'+months[item.season] : '').filter(Boolean))].forEach(key=>params.append('fundraiserKey',key));
+    params.set('linkedScope','1');
+    return '<a class="program-link" href="premium-analytics.html?'+escapeHtml(params.toString())+'" target="_blank" rel="noopener">Compare premium types for this topic</a>';
   }
 
   function rebuildFilterOptions() {
@@ -3405,6 +3445,7 @@ function outlierSummary(values = []) {
         <div class="program-detail-item"><span class="program-detail-label">Distributor</span><div class="program-detail-value">${escapeHtml(text(program.distributor) || rows.map((record) => record.distributor).find(Boolean) || '—')}</div></div>
         <div class="program-detail-item"><span class="program-detail-label">Rights</span><div class="program-detail-value">${escapeHtml([program.rights_start, program.rights_end].map(text).filter(Boolean).join(' → ') || '—')}</div></div>
       </div>
+      <div class="program-detail-note">${premiumStrategyLink(canonicalCategory(program.topic_primary, '') || rows.map(record=>record.topic).find(Boolean) || '')}</div>
       <div class="program-detail-summary">
         <div class="stat"><div class="v">${formatMoney(dollars)}</div><div>Total dollars</div></div>
         <div class="stat"><div class="v">${formatMoney(avg)}</div><div>Avg / airing</div></div>
@@ -3457,6 +3498,7 @@ function outlierSummary(values = []) {
     const canDrill = state.records.some((record) => (!primary || record.topic === primary) && (!secondary || record.secondaryTopic === secondary));
     dom.programModalBody.innerHTML = `
       ${canDrill ? `<div class="program-detail-actions" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"><button type="button" id="drill-programs">View matching programs</button>${!isSecondary && primary ? '<button type="button" id="drill-subtopics">Compare subtopics</button>' : ''}<span class="program-detail-note">Program rankings use imported airing history; topic-rate rankings use saved scheduling evidence.</span></div>` : ''}
+      <div class="program-detail-note">${premiumStrategyLink(primary)}</div>
       <div class="program-detail-summary">
         <div class="stat"><div class="v">${formatMoney(row.median || 0)}</div><div>Median / airing</div></div>
         <div class="stat"><div class="v">${formatMoney(row.avg || 0)}</div><div>Average / airing</div></div>
