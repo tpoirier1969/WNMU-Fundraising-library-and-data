@@ -59,6 +59,8 @@
     question: 'programs',
     season: 'all',
     yearFilters: null,
+    fundraiserOptions: [],
+    fundraiserSort: 'year',
     search: '',
     evidence: 'all',
     metric: 'median',
@@ -1687,7 +1689,7 @@ function outlierSummary(values = []) {
     if (selectedTopics.length && !selectedTopics.includes(record.topic)) return false;
     if (state.secondaryTopicFilter !== 'all' && (record.secondaryTopic || '') !== state.secondaryTopicFilter) return false;
     if (state.season !== 'all' && record.season !== state.season) return false;
-    if (!yearFilterMatches(record.year)) return false;
+    if (!yearFilterMatches(record)) return false;
     if (state.advancedDistributor !== 'all' && (record.distributor || 'Unknown') !== state.advancedDistributor) return false;
     if (state.advancedDaypart !== 'all' && record.daypart !== state.advancedDaypart) return false;
     if (state.advancedWeekpart !== 'all' && record.weekpart !== state.advancedWeekpart) return false;
@@ -1827,7 +1829,7 @@ function outlierSummary(values = []) {
   function seasonOverviewRecords() {
     if (seasonOverviewUsesDriveTotals()) {
       return (state.driveSeasonRecords || []).filter((record) => {
-        if (!yearFilterMatches(record.year)) return false;
+        if (!yearFilterMatches(record)) return false;
         if (state.season !== 'all' && record.season !== state.season) return false;
         return true;
       });
@@ -1841,9 +1843,107 @@ function outlierSummary(values = []) {
       : 'This view is using content-level airing rows because a program/topic/distributor/break-mode/daypart/weekpart filter is active. Online $ and Mail $ cannot be attributed to specific content in this mode.';
   }
 
-  function yearFilterMatches(year) {
+  function yearFilterMatches(record) {
     if (!Array.isArray(state.yearFilters)) return true;
-    return state.yearFilters.includes(String(year));
+    return state.yearFilters.includes(record.filterDriveKey || '');
+  }
+
+  // Fundraiser selection is independent of program/topic filters. Use canonical schedule
+  // membership where possible, then the imported drive range, then season/year.
+  function buildFundraiserOptions() {
+    const schedules = state.schedules || [];
+    const byId = new Map(schedules.filter(s => text(s.id)).map(s => [text(s.id), s]));
+    const options = new Map();
+    const scheduleKey = s => 'schedule:' + text(s.id || (s.startDate + '|' + s.endDate));
+    function scheduleFor(record, total = false) {
+      const direct = byId.get(text(total ? record.id : record.scheduleId));
+      if (direct) return direct;
+      const key = text(record.dateKey || '');
+      const start = text(record.row?.drive_start_date || '').slice(0, 10);
+      const end = text(record.row?.drive_end_date || '').slice(0, 10);
+      const hits = schedules.filter(s => {
+        const a = text(s.startDate), b = text(s.endDate);
+        return a && b && (key ? key >= a && key <= b : start === a && end === b);
+      });
+      return hits.length === 1 ? hits[0] : null;
+    }
+    function ensure(record, total = false) {
+      const schedule = scheduleFor(record, total);
+      const start = text(record.row?.drive_start_date || '').slice(0, 10);
+      const end = text(record.row?.drive_end_date || '').slice(0, 10);
+      const hasRange = /^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end);
+      const date = schedule ? parseLocalDate(schedule.startDate || schedule.endDate) : (hasRange ? parseLocalDate(start) : record.date);
+      const season = pledgeSeason(date) || record.season || '';
+      const year = date ? date.getFullYear() : Number(record.year || 0);
+      const key = schedule ? scheduleKey(schedule) : hasRange ? 'range:' + start + '|' + end : 'season:' + season + ' ' + year;
+      if (!options.has(key)) options.set(key, {key, schedule, season, year,
+        title: schedule?.title || (season + ' ' + year).trim(), start: schedule?.startDate || (hasRange ? start : ''),
+        end: schedule?.endDate || (hasRange ? end : ''), imported: [], scheduled: [], total: null});
+      record.filterDriveKey = key;
+      return options.get(key);
+    }
+    state.records.forEach(r => ensure(r).imported.push(r));
+    state.scheduleRecords.forEach(r => ensure(r).scheduled.push(r));
+    state.driveSeasonRecords.forEach(r => { ensure(r, true).total = r; });
+    const indexes = buildLibraryIndexes(state.libraryRows);
+    return [...options.values()].map(item => {
+      const {schedule, imported, scheduled, total} = item;
+      let minutes = 0, missing = 0, count = 0, hourSource = '';
+      if (schedule) {
+        const placements = dedupeSchedulePlacementsForAnalytics(schedule.placements || []).placements;
+        placements.forEach(p => {
+          if (!p || p.isNonPledge) return;
+          const title = text(firstNonEmpty(p.programTitle, p.program_title, p.title, ''));
+          const pid = text(p.programId || p.program_id || '');
+          if (!title && !pid) return;
+          const lib = indexes.byId.get(pid) || resolveLibraryByNola(indexes, p.nolaCode || p.nola_code || p.nola, title) || indexes.byTitle.get(lookupKey(title)) || {};
+          if (isNonSpecificPledgeBucket(title, lib.title, p.nolaCode, p.nola_code, lib.nola_code)) return;
+          const explicit = Number(firstNonEmpty(p.lengthMinutes, p.programMinutes, p.program_minutes, p.durationMinutes, p.duration_minutes, 0));
+          const duration = explicit > 0 ? explicit : (durationFromTimes(Number(p.startMinutes ?? p.start_minutes ?? p.start ?? NaN), Number(p.endMinutes ?? p.end_minutes ?? p.end ?? NaN)) || libraryDurationMinutes(lib));
+          count++;
+          if (Number(duration) > 0) minutes += Number(duration); else missing++;
+        });
+        hourSource = 'Saved scheduled pledge-program hours';
+      }
+      if (!count && imported.length) {
+        imported.filter(r => !r.isNonSpecific).forEach(r => {
+          count++;
+          const duration = Number(r.durationMinutes || 0);
+          if (duration > 0) minutes += duration; else missing++;
+        });
+        hourSource = 'Imported airing hours only; unreported slots may be missing';
+      }
+      const broadcast = imported.length ? imported.reduce((sum,r) => sum + Number(r.dollars || 0), 0) : schedule ? scheduleBroadcastTotal(schedule) : scheduled.reduce((sum,r) => sum + Number(r.dollars || 0), 0);
+      const income = total ? total.dollars : schedule ? broadcast + Number(schedule.onlineDollars || 0) + Number(schedule.mailDollars || 0) : imported.length || scheduled.length ? broadcast : null;
+      return {...item, minutes: count && count > missing ? minutes : null, missing, hourSource, income,
+        incomeSource: schedule ? 'Recorded Broadcast + Online + Mail; untracked channels may be absent' : 'Imported Broadcast only; no unique saved schedule', broadcastOnly: !schedule};
+    }).filter(item => item.year && item.season);
+  }
+
+  function visibleFundraisers() {
+    const useSeason = (QUESTIONS[state.question] || QUESTIONS.programs).useSeason !== false;
+    return state.fundraiserOptions.filter(item => !useSeason || state.season === 'all' || item.season === state.season);
+  }
+
+  function renderFundraiserOptions() {
+    if (!dom.yearOptions) return;
+    const options = visibleFundraisers().slice();
+    const sort = state.fundraiserSort;
+    const chronological = (a,b) => b.year - a.year || SEASONS.indexOf(b.season) - SEASONS.indexOf(a.season) || String(b.start).localeCompare(String(a.start));
+    options.sort(sort === 'hours' ? (a,b) => (b.minutes ?? -1) - (a.minutes ?? -1) || chronological(a,b) : sort === 'income' ? (a,b) => (b.income ?? -1) - (a.income ?? -1) || chronological(a,b) : chronological);
+    const chosen = new Set(Array.isArray(state.yearFilters) ? state.yearFilters : state.fundraiserOptions.map(x => x.key));
+    const rows = options.map((item, index) => {
+      const heading = sort === 'year' && (index === 0 || item.year !== options[index - 1].year) ? '<div class="fundraiser-year-heading">' + escapeHtml(item.year) + '</div>' : '';
+      const name = (item.season + ' ' + item.year);
+      const dates = item.start && item.end ? item.start + ' – ' + item.end : '';
+      const detail = item.title && lookupKey(item.title) !== lookupKey(name) ? item.title + (dates ? ' · ' + dates : '') : dates;
+      const hours = item.minutes == null ? '—' : (item.missing ? '≥ ' : '') + (item.minutes / 60).toLocaleString(undefined,{maximumFractionDigits:1}) + ' h';
+      const income = item.income == null ? '—' : formatMoney(item.income);
+      return heading + '<label class="topic-option fundraiser-option"><input type="checkbox" value="' + escapeHtml(item.key) + '"' + (chosen.has(item.key) ? ' checked' : '') + '><span class="fundraiser-option-name">' + escapeHtml(name) + (detail ? '<small>' + escapeHtml(detail) + '</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.hourSource + (item.missing ? '; ' + item.missing + ' duration(s) missing' : '')) + '">' + escapeHtml(hours) + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.incomeSource) + '">' + escapeHtml(income) + (item.broadcastOnly ? '<small>Broadcast only</small>' : '') + '</span></label>';
+    }).join('');
+    dom.yearOptions.innerHTML = '<div class="fundraiser-picker-toolbar"><button type="button" data-drive-select="all">Select all shown</button><button type="button" data-drive-select="none">Clear shown</button><label class="fundraiser-sort">Sort <select id="fundraiser-sort"><option value="year">Year</option><option value="hours">Hours ↓</option><option value="income">Income ↓</option></select></label></div><div class="fundraiser-column-head"><span>Fundraiser</span><span>Pledge hours</span><span>Recorded income</span></div>' + (rows || '<div class="empty">No fundraisers match the selected season.</div>') + '<div class="fundraiser-picker-note">Hours are scheduled pledge-program hours where available; imported-only history may omit unreported slots. ≥ indicates known hours with missing durations. Recorded income includes Broadcast, Online and Mail where tracked.</div>';
+    dom.yearOptions.querySelector('#fundraiser-sort').value = sort;
+    updateYearSummary();
   }
 
   function durationFilterMatches(record = {}) {
@@ -1888,7 +1988,7 @@ function outlierSummary(values = []) {
       if (selectedSecondaryTopic !== 'all' && (record.secondaryTopic || '') !== selectedSecondaryTopic) return false;
       if (!recordWithinBroadcastRights(record)) return false;
       if (question.useSeason !== false && state.season !== 'all' && record.season !== state.season) return false;
-      if (question.useYear !== false && !yearFilterMatches(record.year)) return false;
+      if (question.useYear !== false && !yearFilterMatches(record)) return false;
       if (state.advancedDistributor !== 'all' && (record.distributor || 'Unknown') !== state.advancedDistributor) return false;
       if (questionId !== 'live' && !breakModeFilterMatches(record)) return false;
       if (state.advancedDaypart !== 'all' && record.daypart !== state.advancedDaypart) return false;
@@ -2768,6 +2868,7 @@ function outlierSummary(values = []) {
     state.records = buildRecords(airings, libraryRows, state.schedules);
     state.scheduleRecords = buildScheduleRecords(state.schedules, libraryRows, state.records);
     state.driveSeasonRecords = buildDriveSeasonRecords(state.schedules, state.records);
+    state.fundraiserOptions = buildFundraiserOptions();
     rebuildFilterOptions();
     render();
     const scheduleLiveCount = state.scheduleRecords.filter((record) => record.breakMode === 'live').length;
@@ -2793,14 +2894,11 @@ function outlierSummary(values = []) {
   }
 
   function rebuildFilterOptions() {
-    const years = [...new Set([...(state.records || []), ...(state.driveSeasonRecords || [])].map((record) => record.year).filter(Boolean))].sort((a, b) => b - a);
     dom.season.innerHTML = '<option value="all">All pledge seasons</option>' + SEASONS.map((season) => `<option>${escapeHtml(season)}</option>`).join('');
     dom.season.value = state.season;
-    const availableYearStrings = years.map(String);
-    if (Array.isArray(state.yearFilters)) state.yearFilters = state.yearFilters.filter((year) => availableYearStrings.includes(String(year)));
-    const includedYears = Array.isArray(state.yearFilters) ? state.yearFilters.map(String) : availableYearStrings;
-    dom.yearOptions.innerHTML = years.map((year) => `<label class="topic-option"><input type="checkbox" value="${escapeHtml(year)}" ${includedYears.includes(String(year)) ? 'checked' : ''}> ${escapeHtml(year)}</label>`).join('');
-    updateYearSummary(years);
+    const available = new Set(state.fundraiserOptions.map(item => item.key));
+    if (Array.isArray(state.yearFilters)) state.yearFilters = state.yearFilters.filter(key => available.has(key));
+    renderFundraiserOptions();
     const topics = [...new Set(state.records.map((record) => record.topic).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     const selectedTopicFilter = Array.isArray(state.topicFilters) ? state.topicFilters : [];
     const secondaryTopicRows = selectedTopicFilter.length ? state.records.filter((record) => selectedTopicFilter.includes(record.topic)) : state.records;
@@ -2832,24 +2930,11 @@ function outlierSummary(values = []) {
     else dom.topicSummary.textContent = `${topics.length} topics selected`;
   }
 
-  function updateYearSummary(years = null) {
-    if (!dom.yearSummary || !dom.yearOptions) return;
-    const available = Array.isArray(years) ? years.map(String) : [...dom.yearOptions.querySelectorAll('input[type="checkbox"]')].map((item) => item.value);
-    const checked = [...dom.yearOptions.querySelectorAll('input[type="checkbox"]:checked')].map((item) => item.value);
-    if (!available.length || checked.length === available.length) {
-      dom.yearSummary.textContent = 'All years';
-      return;
-    }
-    if (!checked.length) {
-      dom.yearSummary.textContent = 'No years selected';
-      return;
-    }
-    const omitted = available.filter((year) => !checked.includes(year));
-    if (omitted.length <= 2 && checked.length > omitted.length) {
-      dom.yearSummary.textContent = `All except ${omitted.join(', ')}`;
-      return;
-    }
-    dom.yearSummary.textContent = checked.length <= 3 ? checked.join(', ') : `${checked.length} years included`;
+  function updateYearSummary() {
+    if (!dom.yearSummary) return;
+    const options = visibleFundraisers();
+    const selected = Array.isArray(state.yearFilters) ? options.filter(item => state.yearFilters.includes(item.key)) : options;
+    dom.yearSummary.textContent = !selected.length && options.length ? 'No fundraisers selected' : selected.length === options.length ? 'All fundraisers' : selected.length + ' of ' + options.length + ' selected';
   }
 
   function updateFilterState() {
@@ -2866,9 +2951,10 @@ function outlierSummary(values = []) {
     dom.advMetric.disabled = question.useMetric === false;
     dom.evidence.disabled = question.useEvidence === false || question.hideWeakStats === true;
     placeFilterControls();
+    renderFundraiserOptions();
     if (state.question === 'seasonOverview') {
       const seasonScope = state.season === 'all' ? 'All four pledge seasons are included.' : `Only ${state.season} fundraisers are included.`;
-      setScopeNote(`${seasonOverviewModeText()} ${seasonScope} Year checkboxes change which fundraiser years are compared without forcing content-level mode.`);
+      setScopeNote(`${seasonOverviewModeText()} ${seasonScope} Fundraiser selections change which drives are compared without forcing content-level mode.`);
       return;
     }
     const issues = requiredFilterIssues();
@@ -3293,12 +3379,24 @@ function outlierSummary(values = []) {
     });
     dom.reload.addEventListener('click', () => load().catch((error) => note(error.message || 'Could not reload data.', 'bad')));
     dom.season.addEventListener('change', () => { state.season = dom.season.value; render(); });
-    dom.yearOptions.addEventListener('change', () => {
-      const allValues = [...dom.yearOptions.querySelectorAll('input[type="checkbox"]')].map((item) => item.value);
-      const checked = [...dom.yearOptions.querySelectorAll('input[type="checkbox"]:checked')].map((item) => item.value);
-      state.yearFilters = checked.length === allValues.length ? null : checked;
-      updateYearSummary();
+    function updateFundraiserSelection(keys, checked) {
+      const all = state.fundraiserOptions.map(item => item.key);
+      const selected = new Set(Array.isArray(state.yearFilters) ? state.yearFilters : all);
+      keys.forEach(key => checked ? selected.add(key) : selected.delete(key));
+      state.yearFilters = selected.size === all.length ? null : [...selected];
       render();
+    }
+    dom.yearOptions.addEventListener('change', event => {
+      if (event.target.id === 'fundraiser-sort') {
+        state.fundraiserSort = event.target.value;
+        renderFundraiserOptions();
+        return;
+      }
+      if (event.target.matches('input[type="checkbox"]')) updateFundraiserSelection([event.target.value], event.target.checked);
+    });
+    dom.yearOptions.addEventListener('click', event => {
+      const action = event.target.closest('[data-drive-select]')?.dataset.driveSelect;
+      if (action) updateFundraiserSelection(visibleFundraisers().map(item => item.key), action === 'all');
     });
     dom.search.addEventListener('input', () => { state.search = dom.search.value; render(); });
     dom.evidence.addEventListener('change', () => { state.evidence = dom.evidence.value; render(); });
