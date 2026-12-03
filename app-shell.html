@@ -258,33 +258,31 @@
 
           <section class="schedule-open-strip" aria-label="Scheduled fundraisers">
             <div class="schedule-sidebar-head schedule-sidebar-head-inline">
-              <div class="schedule-sidebar-title-group">
-                <div class="list-title">Scheduled fundraisers</div>
-                <div class="list-summary" id="schedule-summary">Checking fundraiser sync…</div>
-              </div>
-              <div class="schedule-sidebar-output-actions" aria-label="Loaded fundraiser output">
-                <button type="button" class="ghost" id="schedule-daily-rundown-button">Daily Rundown</button>
-                <button type="button" class="ghost" id="schedule-print-calendar-button">Print Calendar</button>
-              </div>
+              <div class="schedule-sidebar-title-group"><div class="list-title">Fundraiser Scheduler</div><div class="list-summary" id="schedule-summary">Checking fundraiser sync…</div></div>
+              
               <div class="schedule-sidebar-open-row">
                 <span class="filter-label inline">Open fundraiser</span>
                 <select id="schedule-desktop-select">
                   <option value="">Select fundraiser…</option>
                 </select>
-                <button type="button" class="ghost" id="drive-comparison-button">Drive Comparison</button>
-                <button type="button" class="ghost" id="new-schedule-button">New blank fundraiser</button>
+                
+                
               </div>
             </div>
             <div id="schedule-list" class="schedule-list hidden" aria-hidden="true"></div>
           </section>
+          <div class="schedule-action-bar" aria-label="Fundraiser actions"><details class="schedule-action-menu"><summary>Setup</summary><div class="schedule-action-items"><button type="button" class="ghost" id="new-schedule-button">New blank fundraiser</button><button type="button" class="ghost" data-schedule-open-panel="schedule-setup-panel">Edit title and dates</button><button type="button" class="ghost" data-schedule-open-panel="schedule-finance-panel">Edit finances and goal</button></div></details><details class="schedule-action-menu"><summary>Planning</summary><div class="schedule-action-items"><a id="schedule-strategy-report" class="ghost hidden" data-admin-only="true" target="_blank" rel="noopener" href="programming-strategy.html" style="display:none">Programming strategy</a></div></details><details class="schedule-action-menu"><summary>Results</summary><div class="schedule-action-items"><button type="button" class="ghost" id="schedule-fundraiser-graph-button">Fundraiser Graph</button><button type="button" class="ghost" id="drive-comparison-button">Drive Comparison</button><a id="schedule-performance-report" class="ghost hidden" data-admin-only="true" target="_blank" rel="noopener" href="reports.html?report=fundraiser" style="display:none">Performance report</a></div></details><details class="schedule-action-menu"><summary>Print</summary><div class="schedule-action-items"><div class="schedule-sidebar-output-actions" aria-label="Loaded fundraiser output">
+                <button type="button" class="ghost" id="schedule-daily-rundown-button">Daily Rundown</button>
+                <button type="button" class="ghost" id="schedule-print-calendar-button">Print Calendar</button>
+              </div></div></details><details class="schedule-action-menu"><summary>Tools</summary><div class="schedule-action-items"><button type="button" class="ghost" id="schedule-build-from-imports-button">Schedule Repair Options</button><button type="button" class="ghost" data-schedule-open-panel="schedule-finance-panel">Import reconciliation</button></div></details></div>
 
           <div id="home-drive-summary" class="home-drive-summary hidden" aria-live="polite"></div>
-          <section class="schedule-builder-card">
-            <div class="schedule-builder-head schedule-builder-head-compact">
+          <section class="schedule-builder-card schedule-streamlined-builder">
+            <details id="schedule-setup-panel" class="schedule-fold-panel" open><summary>Fundraiser setup <span id="schedule-builder-title">New fundraiser</span></summary><div class="schedule-builder-head schedule-builder-head-compact">
               <div class="schedule-builder-title-inline">
-                <h3 id="schedule-builder-title">New fundraiser</h3>
-                <a id="schedule-performance-report" class="ghost hidden" data-admin-only="true" target="_blank" rel="noopener" href="reports.html?report=fundraiser" style="display:none">Performance report</a>
-                <a id="schedule-strategy-report" class="ghost hidden" data-admin-only="true" target="_blank" rel="noopener" href="programming-strategy.html" style="display:none">Programming strategy</a>
+                
+                
+                
               </div>
               <div class="schedule-header-form-row">
                 <label class="filter-field schedule-field-title">
@@ -302,11 +300,11 @@
               </div>
               <div class="filter-actions schedule-builder-actions-top">
                 <button type="button" class="primary" id="schedule-generate-button">Build blank calendar</button>
-                <button type="button" class="ghost" id="schedule-build-from-imports-button">Schedule Repair Options</button>
-                <button type="button" class="ghost" id="schedule-fundraiser-graph-button">Fundraiser Graph</button>
+                
+                
               </div>
-            </div>
-            <div class="schedule-form" id="schedule-form">
+            </div></details>
+            <details id="schedule-finance-panel" class="schedule-fold-panel"><summary>Financial breakdown &amp; editing</summary><div class="schedule-form" id="schedule-form">
               <div class="schedule-money-row schedule-money-row-combined">
                 <label class="filter-field narrow">
                   <span class="filter-label">Broadcast $</span>
@@ -350,30 +348,29 @@
                 </label>
               </div>
               <div id="fundraiser-broadcast-diagnostic" class="schedule-broadcast-diagnostic hidden"></div>
-            </div>
+            </div></details>
           </section>
 
           <section id="schedule-empty" class="schedule-empty-state">Pick an existing fundraiser or build a new one to open the calendar.</section>
 
           <section id="schedule-editor" class="schedule-editor hidden">
             <div class="schedule-toolbar">
-              <div class="schedule-toolbar-group">
+              <details class="schedule-action-menu schedule-hours-menu"><summary>Calendar hours <span class="schedule-hours-label"><span id="schedule-window-label" class="schedule-window-label">6:00 AM – 12:00 AM</span></span></summary><div class="schedule-action-items schedule-hours-adjust">              <div class="schedule-toolbar-group">
                 <span class="schedule-sub-label">Start</span>
                 <button type="button" class="ghost" id="schedule-start-earlier-button">−1 hr</button>
                 <button type="button" class="ghost" id="schedule-start-later-button">+1 hr</button>
               </div>
-              <div class="schedule-toolbar-group schedule-toolbar-center">
-                <span id="schedule-window-label" class="schedule-window-label">6:00 AM – 12:00 AM</span>
-              </div>
+              
               <div class="schedule-toolbar-group">
                 <span class="schedule-sub-label">End</span>
                 <button type="button" class="ghost" id="schedule-end-earlier-button">−1 hr</button>
                 <button type="button" class="ghost" id="schedule-end-later-button">+1 hr</button>
               </div>
-              <div id="schedule-same-fundraiser-comparison" class="schedule-same-fundraiser-comparison" aria-live="polite">
+</div></details>
+              <details class="schedule-fold-panel schedule-peer-panel"><summary>Same fundraiser comparison</summary><div id="schedule-same-fundraiser-comparison" class="schedule-same-fundraiser-comparison" aria-live="polite">
                 <div class="schedule-comparison-kicker">Same fundraiser comparison</div>
                 <div class="schedule-comparison-status">Waiting for imported results…</div>
-              </div>
+              </div></details>
               <div class="schedule-toolbar-group">
                 <button type="button" class="ghost" id="schedule-undo-button" title="Nothing to undo" disabled>Undo <span class="schedule-shortcut-hint">Ctrl+Z</span></button>
               </div>
@@ -386,10 +383,10 @@
             </div>
             <div id="schedule-grid" class="schedule-grid"></div>
 
-            <section class="schedule-program-details-wrap">
-              <div class="list-title">Scheduled program details</div>
+            <details class="schedule-program-details-wrap schedule-fold-panel" id="schedule-program-details-panel">
+              <summary>Scheduled program details</summary>
               <div id="schedule-program-details" class="schedule-program-details"></div>
-            </section>
+            </details>
           </section>
         </div>
       </section>
