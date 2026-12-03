@@ -106,7 +106,7 @@
     const C = window.WNMUPremiumCharts;
     if(chart && C) {
       const ranked = rows.filter(row=>row[key]!=null && Number.isFinite(row[key])).slice(0,12);
-      chart.innerHTML = C.horizontalBars(ranked.map(row=>({label:row.label,value:row[key],net:key==='netPerPledge'?row.netPerPledge:row.estimatedNetAfterPremium,cost:key==='netPerPledge'?row.costPerPledge:row.totalPremiumCost})),{formatter:key==='pledgeCount'?num:key==='costPercentOfPledged'?pct:value=>money(value,2),premiumCostStack:key==='netPerPledge'||key==='estimatedNetAfterPremium',ariaLabel:metrics[key]+' by premium type',annotation:item=>''});
+      chart.innerHTML = C.horizontalBars(ranked.map(row=>({label:row.label,value:row[key],net:key==='netPerPledge'?row.netPerPledge:row.estimatedNetAfterPremium,cost:key==='netPerPledge'?row.costPerPledge:row.totalPremiumCost})),{formatter:key==='pledgeCount'?num:key==='costPercentOfPledged'?pct:value=>money(value,2),premiumCostStack:key==='netPerPledge'||key==='estimatedNetAfterPremium',perPledge:key==='netPerPledge',ariaLabel:metrics[key]+' by premium type',annotation:item=>''});
     }
   }
 
