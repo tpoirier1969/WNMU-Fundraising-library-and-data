@@ -466,7 +466,7 @@
       averagePledge: pledgeCount > 0 ? pledgedDollars / pledgeCount : null,
       costPerPledge: pledgeCount > 0 ? totalPremiumCost / pledgeCount : null,
       netPerPledge: pledgeCount > 0 ? (pledgedDollars - totalPremiumCost) / pledgeCount : null,
-      costPercentOfPledged: pledgedDollars ? totalPremiumCost / pledgedDollars : null,
+      costPercentOfPledged: pledgedDollars > 0 ? totalPremiumCost / pledgedDollars : null,
       estimatedNetAfterPremium: pledgedDollars - totalPremiumCost,
       paidNetAfterSentPremium: paidToDate - sentCost,
       averageUnitCost: weightedAverage(rows, 'unitCost', 'pledgeCount')
