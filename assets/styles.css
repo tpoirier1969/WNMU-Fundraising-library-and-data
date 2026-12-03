@@ -7097,3 +7097,7 @@ body.schedule-modal-dragging *{
 .schedule-advisor-card .schedule-advisor-peer-reports summary{cursor:pointer;font-weight:650;color:#2f6f98}
 .schedule-advisor-card .schedule-advisor-peer-reports p{margin:.4rem 0;padding:.3rem 0;border-bottom:1px solid #e3ecf2;overflow-wrap:anywhere}
 .schedule-advisor-card .schedule-advisor-peer-reports p:last-child{border-bottom:0;margin-bottom:0}
+
+/* Masonry-style topic grid: independent card heights, responsive columns. */
+.schedule-advisor-topics.schedule-advisor-masonry{grid-auto-rows:4px;grid-auto-flow:row dense;row-gap:0;align-items:start}
+.schedule-advisor-masonry>.schedule-advisor-card{align-self:start;min-height:0}
