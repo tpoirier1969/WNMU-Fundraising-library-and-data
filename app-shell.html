@@ -108,11 +108,20 @@
     <section class="workspace-switcher">
       <div class="workspace-button-row workspace-button-row-main">
         <button type="button" class="workspace-tab active" data-workspace-button="library" aria-pressed="true">Program Library</button>
-        <button type="button" class="workspace-tab" data-workspace-button="scheduling" aria-pressed="false">Pledge Scheduling</button>
-        <button type="button" class="workspace-tab" data-workspace-button="imports" aria-pressed="false">Import Pledge Report</button>
-        <button type="button" class="workspace-tab" data-workspace-button="performance" aria-pressed="false">Performance Analytics</button>
-        <button type="button" class="workspace-tab" data-workspace-button="comparison" aria-pressed="false">Fundraiser Comparison Lab</button>
+        <button type="button" class="workspace-tab" data-workspace-button="scheduling" aria-pressed="false">Fundraiser Scheduler</button>
+        <button type="button" class="workspace-tab" id="analytics-group-button" aria-pressed="false" aria-controls="analytics-subnav" aria-expanded="false">Analytics</button>
+        <button type="button" class="workspace-tab" data-workspace-button="imports" aria-pressed="false">Data Management</button>
       </div>
+      <nav id="analytics-subnav" class="workspace-subnav hidden" aria-label="Analytics navigation">
+        <button type="button" class="workspace-subtab" data-workspace-button="performance" aria-pressed="false">Performance</button>
+        <button type="button" class="workspace-subtab" data-workspace-button="comparison" aria-pressed="false">Fundraiser Comparison</button>
+        <a id="premium-analytics-link" class="workspace-subtab hidden" data-admin-only="true" href="premium-analytics.html">Premiums</a>
+        <a id="one-sheet-reports-link" class="workspace-subtab hidden" data-admin-only="true" href="reports.html">Reports</a>
+      </nav>
+      <nav id="data-management-subnav" class="workspace-subnav hidden" aria-label="Data management navigation">
+        <span class="workspace-subtab active" aria-current="page">Pledge Report Imports</span>
+        <a class="workspace-subtab hidden" data-admin-only="true" href="reports.html?report=preflight">Data Health</a>
+      </nav>
       <div id="home-drive-summary" class="home-drive-summary hidden" aria-live="polite"></div>
     </section>
 
