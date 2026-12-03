@@ -32,6 +32,7 @@
   if (dataActive) {
     addLink(sub, 'Pledge Report Imports', './?workspace=imports');
     addLink(sub, 'Data Health', 'reports.html?report=preflight', true);
+    addLink(sub, 'Premium Data', 'premium-analytics.html?view=data');
   } else {
     addLink(sub, 'Performance', './?workspace=performance');
     addLink(sub, 'Fundraiser Comparison', './?workspace=comparison');
