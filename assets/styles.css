@@ -4791,13 +4791,38 @@ body.schedule-inline-scrollbar-dragging * {
 }
 .scheduled-program-card.compact-program-card.scheduled-program-card-collapsed {
   padding: 8px 10px;
-  gap: 0;
+  display: block;
 }
 .scheduled-program-summary-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.scheduled-program-summary-row::-webkit-details-marker { display: none; }
+.scheduled-program-summary-row::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  color: var(--pbs-blue-dark);
+}
+.scheduled-program-card[open] > .scheduled-program-summary-row::before {
+  transform: rotate(45deg);
+}
+.scheduled-program-summary-row:focus-visible {
+  outline: 2px solid var(--pbs-blue-dark);
+  outline-offset: 3px;
+}
+.scheduled-program-accordion-title {
+  color: var(--heading);
+  font-size: .98rem;
+  line-height: 1.18;
 }
 .scheduled-program-summary-row .scheduled-program-title-wrap {
   min-width: 0;
@@ -4812,22 +4837,19 @@ body.schedule-inline-scrollbar-dragging * {
   line-height: 1.18;
   gap: 6px;
 }
-.scheduled-program-expand-button {
+.scheduled-program-summary-row .scheduled-program-library-link {
   flex: 0 0 auto;
   align-self: center;
-  padding: 6px 10px;
-  border-radius: 999px;
   font-size: .78rem;
-  font-weight: 900;
   white-space: nowrap;
 }
 .scheduled-program-expanded-detail {
   margin-top: 8px;
 }
-.scheduled-program-expanded-detail[hidden] {
-  display: none !important;
+.scheduled-program-card:not([open]) > .scheduled-program-expanded-detail {
+  display: none;
 }
-.scheduled-program-card.expanded .scheduled-program-expanded-detail {
+.scheduled-program-card[open] > .scheduled-program-expanded-detail {
   display: grid;
 }
 
@@ -4837,10 +4859,7 @@ body.schedule-inline-scrollbar-dragging * {
     width: 100%;
   }
   .scheduled-program-summary-row {
-    align-items: stretch;
-  }
-  .scheduled-program-expand-button {
-    align-self: flex-start;
+    align-items: center;
   }
 }
 
