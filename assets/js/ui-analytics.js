@@ -2628,6 +2628,7 @@ function outlierSummary(values = []) {
     [...root.querySelectorAll('[data-filter-key]')].forEach((node) => dom.filterBank?.appendChild(node));
     const required = plan.required || [];
     const common = ['season', 'year', 'topic', 'metric'];
+    if (state.question === 'programs') common.push('search');
     const optional = plan.refine || [];
     required.forEach((key) => moveFilterControl(key, dom.requiredFilters));
     common.filter((key) => optional.includes(key)).forEach((key) => moveFilterControl(key, dom.commonFilters));
@@ -2872,7 +2873,7 @@ function outlierSummary(values = []) {
     }
     const issues = requiredFilterIssues();
     const caution = seasonMixCaution();
-    setScopeNote(`${issues.length ? 'Recommended setup is incomplete, so the result is exploratory. ' : 'Recommended setup is satisfied. '}${caution ? 'All seasons is currently combining potentially different seasonal behavior. ' : ''}${currentRightsOnly() ? 'Broadcast-rights filtering is active. ' : ''}You can still use Refine results to test your own path through the data.`);
+    setScopeNote(`${issues.length ? 'Exploratory result: ' + issues.join('; ') + '. ' : ''}${caution ? 'All seasons combines potentially different seasonal behavior. ' : ''}${currentRightsOnly() ? 'Broadcast-rights filtering is active.' : ''}`.trim());
   }
 
   function render() {
@@ -2929,7 +2930,7 @@ function outlierSummary(values = []) {
     dom.tableNote.textContent = question.tableNote || 'The table follows the selected question so the graph and rows tell the same story.';
     dom.chartNote.textContent = state.question === 'seasonOverview'
       ? 'Graph uses fundraiser total dollars from saved schedules when no content filters are active.'
-      : (question.metricDriven ? `Graph uses ${metricLabel()} from Refine results.` : (rows.length > 12 ? 'Graph shows the first 12 rows. The table below shows everything that matches.' : 'Graph follows the selected question and filters.'));
+      : (question.metricDriven ? `Graph uses ${metricLabel()} from the selected ranking metric.` : (rows.length > 12 ? 'Graph shows the first 12 rows. The table below shows everything that matches.' : 'Graph follows the selected question and filters.'));
     dom.read.innerHTML = `${analysisGuidanceHtml()}${question.read(rows)}`;
     renderStats(rows, question);
     renderChart(rows, question);
