@@ -3036,6 +3036,16 @@ function outlierSummary(values = []) {
     dom.categories.innerHTML = '<button type="button" class="analysis-category" data-overview-tab aria-pressed="false">Overview</button>' + ANALYSIS_GROUPS.map((item) => `<button type="button" class="analysis-category ${item.id === group.id ? 'active' : ''}" data-analysis-group="${item.id}" aria-pressed="${item.id === group.id}">${escapeHtml(item.label)}</button>`).join('');
     dom.cards.innerHTML = group.views.map(([id, label]) => `<button type="button" class="analysis-view ${id === state.question ? 'active' : ''}" data-question="${id}" aria-pressed="${id === state.question}">${escapeHtml(label)}</button>`).join('');
     dom.cards.classList.toggle('hidden', group.views.length === 1);
+    if (App.auth?.canEdit?.()) {
+      const report = document.createElement('a');
+      report.className = 'overview-link';
+      report.href = 'reports.html?report=historical';
+      report.target = '_blank';
+      report.rel = 'noopener';
+      report.textContent = 'Historical report';
+      report.title = 'Open the historical report with its own date and season controls';
+      dom.categories.appendChild(report);
+    }
     const selected = QUESTIONS[state.question] || QUESTIONS.programs;
     renderDetail({ id: state.question, question: selected, rows: selected.rows() });
   }
