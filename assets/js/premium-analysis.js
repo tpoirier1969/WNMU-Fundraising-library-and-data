@@ -282,12 +282,16 @@
   }
 
   function parseMatrix(matrix = [], filename = '') {
+    if (/\.json$/i.test(text(filename))) throw new Error('Historical offer evidence belongs in the verified evidence importer, not premium-cost reports.');
     const fundraiser = fundraiserFromFilename(filename);
     const headerRow = findHeaderRow(matrix);
     if (headerRow < 0) throw new Error(`Could not identify a premium-cost header row in ${filename || 'the workbook'}.`);
     const headers = matrix[headerRow].map(text);
     const columns = mapColumns(headers);
-    if (columns.description < 0) throw new Error(`Could not identify the premium description column in ${filename || 'the workbook'}.`);
+    const required = [columns.description, columns.pledgeCount, columns.pledgedDollars];
+    if (required.some(index => index < 0) || new Set(required).size !== required.length || (columns.sentCost < 0 && columns.outstandingCost < 0)) {
+      throw new Error('Not a premium-cost report: expected distinct description, pledge count, pledged dollars and reported premium-cost columns.');
+    }
 
     const rows = [];
     const summaries = [];
@@ -297,6 +301,7 @@
       const code = text(cell(sourceRow, columns.code));
       const rowLabel = description || code || text(sourceRow.find((value) => text(value)));
       if (!rowLabel) continue;
+      if (/^\s*(?:[{}\[\]],?|"[\w]+"\s*:)/.test(rowLabel)) throw new Error('Unexpected structured evidence in premium-cost report; no reports were imported.');
       const summaryLabel = normalize(rowLabel);
       const rowType = SUMMARY_RE.test(summaryLabel) ? 'summary' : 'premium';
       const classification = classifyPackage(rowLabel, code);
