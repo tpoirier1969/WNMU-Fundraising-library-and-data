@@ -71,3 +71,7 @@
 .standalone-nav-subrow .standalone-nav-link.is-active{background:#dce9f5;border-color:#99b9d5;color:#103a66}
 .standalone-nav-subrow .standalone-nav-link:hover,.standalone-nav-subrow .standalone-nav-link:focus-visible{background:#e4eef7;border-color:#acc6dc}
 @media(max-width:760px){.standalone-nav-subrow .standalone-nav-link{flex:1 1 auto}.standalone-nav-row .standalone-nav-link{flex:1 1 130px}}
+
+.standalone-nav{padding:8px 12px;border-radius:12px;box-shadow:none}
+.standalone-nav-row,.standalone-nav-subrow{justify-content:flex-start}
+.standalone-nav-subrow{margin-top:6px;padding-top:5px}
