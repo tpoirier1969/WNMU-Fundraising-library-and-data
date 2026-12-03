@@ -7068,3 +7068,12 @@ body.schedule-modal-dragging *{
 #home-drive-summary .home-drive-summary-section-head span{font-size:.68rem;color:var(--muted)}
 @media(max-width:1000px){#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:520px){#home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Scheduler evidence-based recommendations */
+.schedule-advisor-topics{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));align-items:start}
+.schedule-advisor-topics>.schedule-hint{grid-column:1/-1}
+.schedule-advisor-topic span.schedule-advisor-peer-source{font-size:.75rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere;border-top:1px solid #e3ecf2;padding-top:.3rem;margin-top:.18rem}
+.schedule-program-description{display:block;font-size:.85rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere;color:var(--text,inherit)}
+.schedule-program-performance{display:flex;flex-wrap:wrap;gap:.25rem 1rem;font-size:.8rem;line-height:1.35;border-top:1px solid #e3ecf2;padding-top:.35rem;margin-top:.15rem}
+.schedule-program-peer{display:block;color:var(--muted);font-size:.77rem;line-height:1.4;overflow-wrap:anywhere}
+.schedule-program-air-dates{white-space:normal;overflow-wrap:anywhere}
