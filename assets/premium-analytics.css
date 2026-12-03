@@ -60,3 +60,6 @@
 @media(max-width:900px){.premium-impact-status-grid,.premium-impact-evidence-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.premium-impact-status-grid,.premium-impact-evidence-grid{grid-template-columns:1fr}}
 @media print{.premium-impact-status-grid{grid-template-columns:repeat(4,1fr);gap:5px}.premium-impact-status-grid article{padding:6px}.premium-impact-callout,.premium-impact-causal-note{font-size:7.5pt;padding:6px 8px}}
+
+/* Keep premium titles and descriptions readable at every width. */
+.premium-workhorse-copy strong,.premium-workhorse-copy small{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}.premium-chart-card-head,.premium-chart-card-head>div,.premium-workhorse-copy{min-width:0;overflow-wrap:anywhere}.premium-chart-card h3,.premium-chart-card p{white-space:normal;overflow-wrap:anywhere}
