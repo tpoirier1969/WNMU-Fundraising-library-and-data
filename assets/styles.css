@@ -7028,3 +7028,5 @@ body.schedule-modal-dragging *{
 [data-workspace-pane="scheduling"][data-mobile-mode="details"] #schedule-program-details-panel:not([open])>summary{display:block}
 #home-drive-summary .home-drive-summary-grid,#home-drive-summary .home-drive-summary-ytd-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.schedule-finance-warning:not([hidden]){display:inline-block;margin-left:6px;color:#9c2929;font-weight:750;font-size:.78rem}.schedule-finance-warning[hidden]{display:none!important}
