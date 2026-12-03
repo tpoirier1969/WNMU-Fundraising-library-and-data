@@ -1665,7 +1665,11 @@ function renderWeatherScatter(analyses = []) {
       case 'weather': content = renderWeatherScatter(dailyContextAnalyses(analyses)) + '<p class="fc-comparable-note">Weather is regional context only, not evidence of causation. Corresponding daily weather and income are available under Daily Performance.</p>'; break;
       default: content = `<div class="fc-summary-grid">${cards}</div>`;
     }
-    return nav + basis + content;
+    const ids = analyses.map(analysis => analysis.schedule.id);
+    const reportParams = new URLSearchParams({report:'comparison',season:state.season});
+    ids.forEach(id => reportParams.append('fundraiser',id));
+    const reportLink = App.auth?.canEdit?.() && ids.length >= 2 && ids.length <= 8 ? '<a class="fc-report-link" target="_blank" rel="noopener" href="reports.html?' + escapeHtml(reportParams.toString()) + '">View comparison report ↗</a>' : '';
+    return nav + reportLink + basis + content;
   }
 
   function styles() {
