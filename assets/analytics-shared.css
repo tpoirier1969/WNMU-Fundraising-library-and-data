@@ -10,7 +10,7 @@
 .analytics-root .analysis-category.active,.fc-shell .fc-view-nav button.active,.premium-shell .premium-view-nav button.active{color:#fff;background:var(--analysis-navy);border-color:var(--analysis-navy)}
 .analytics-root .compact-filter-card,.fc-shell .fc-controls,.premium-shell .premium-scope{border-radius:var(--analysis-radius);padding:9px 11px;margin:0 0 8px;box-shadow:none}
 .analytics-root .compact-filter-card.exploratory{border-color:#e8b5bd}
-.analytics-root .filter-grid input,.analytics-root .filter-grid select,.analytics-root .topic-picker summary,.fc-shell .fc-controls select,.fc-shell .fc-controls button,.premium-shell .premium-field select{font-size:.86rem;border-radius:7px;min-height:34px;padding:6px 9px}
+.analytics-root .filter-grid input:not([type=checkbox]):not([type=radio]),.analytics-root .filter-grid select,.analytics-root .topic-picker summary,.fc-shell .fc-controls select,.fc-shell .fc-controls button,.premium-shell .premium-field select{font-size:.86rem;border-radius:7px;min-height:34px;padding:6px 9px}
 .analytics-root .detail,.analytics-root .panel,.analytics-root .overview-panel,.fc-shell .fc-panel,.fc-shell .fc-picker,.fc-shell .fc-summary-card,.premium-shell .premium-section,.premium-shell .premium-chart-card{border-radius:var(--analysis-radius);box-shadow:none}
 .analytics-root .detail{overflow:visible}
 .analytics-root .inside{padding:10px;gap:var(--analysis-gap)}
