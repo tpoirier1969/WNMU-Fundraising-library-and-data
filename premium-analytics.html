@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
   <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.298">
   <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.295">
-  <link rel="stylesheet" href="assets/analytics-shared.css?v=0.22.295">
+  <link rel="stylesheet" href="assets/analytics-shared.css?v=0.22.299">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="config.js"></script>
@@ -19,8 +19,8 @@
   <script defer src="assets/js/premium-evidence-ui.js?v=0.22.194"></script>
   <script defer src="assets/js/premium-chart-analysis.js?v=0.22.298"></script>
   <script defer src="assets/js/premium-charts.js?v=0.22.298"></script>
-  <script defer src="assets/js/premium-analytics.js?v=0.22.298"></script>
-  <script defer src="assets/js/premium-visuals.js?v=0.22.298"></script>
+  <script defer src="assets/js/premium-analytics.js?v=0.22.299"></script>
+  <script defer src="assets/js/premium-visuals.js?v=0.22.299"></script>
   <script defer src="assets/js/premium-impact-ui.js?v=0.22.194"></script>
   <style>
     .premium-view-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
@@ -45,7 +45,7 @@
       <div class="premium-workspace-intro"><h2>Premium Analytics</h2></div>
       <nav class="premium-view-nav" aria-label="Premium analytics views"><button type="button" data-premium-view="economics" aria-pressed="false">Economics</button><button type="button" data-premium-view="performance" aria-pressed="false">Performance</button><button type="button" data-premium-view="relationships" aria-pressed="false">Programming Relationships</button><button type="button" data-premium-view="impact" aria-pressed="false">Impact</button><button type="button" data-premium-view="data" aria-pressed="false">Data Management</button></nav>
       <section class="premium-toolbar premium-scope">        <label class="premium-field"><span>View</span><select id="premium-fundraiser-filter"><option value="all">All imported fundraisers</option></select></label>
-        <div id="premium-status" class="premium-status">Checking administrator access…</div></section>
+        <div id="premium-status" class="premium-status">Checking administrator access…</div><p id="premium-linked-scope" class="premium-note" hidden></p></section>
       <div id="premium-visual-dashboard">
         <div data-premium-pane="economics" ><section class="premium-section"><h2>Overview</h2><p>The exact selectable package is the accounting unit. Components such as DVD, book, mug or blanket are analytical tags and never receive duplicated revenue.</p><div id="premium-overview"></div></section><section class="premium-section"><h2>Fundraiser premium economics</h2><p>Compares premium-taking behavior and premium expense drive by drive.</p><div id="premium-fundraiser-table"></div></section><section class="premium-section"><div class="premium-visual-grid"><article class="premium-chart-card">
             <div class="premium-chart-card-head"><div><h3>Net and cost by premium type</h3><p>Blue shows net income; amber shows reported premium cost. The labels show dollar amounts and cost percentage.</p></div></div>
