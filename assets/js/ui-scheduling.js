@@ -143,7 +143,7 @@
         const importedKnown = Boolean(placement?.importedFromReport);
         const manualKnown = placementHasManualResult(placement);
         if (!(importedKnown || manualKnown)) return;
-        const minutes = Number(placement.lengthMinutes || 0);
+        const minutes = scheduleAdvisorRuntime(placement,scheduleProgramRowForPlacement(placement))?.minutes;
         if (!(minutes > 0)) return;
         const dollars = importedKnown
           ? Number(placement.importedBroadcastDollars || 0)
@@ -206,24 +206,99 @@
     return `${ordinal} ${weekday}`;
   }
 
-  function scheduleAdvisorContextWeight(schedule = {}, placement = {}, targetSchedule = {}, slot = {}) {
-    const historicalDate = new Date(`${utils.normalizeText(placement?.dateKey || '')}T12:00:00`);
-    const targetDate = new Date(`${utils.normalizeText(slot?.dateKey || '')}T12:00:00`);
-    if (Number.isNaN(historicalDate.getTime()) || Number.isNaN(targetDate.getTime())) return 0.25;
-    let weight = schedulePledgeSeason(schedule) === schedulePledgeSeason(targetSchedule) ? 3 : 0.5;
-    if (historicalDate.getDay() === targetDate.getDay()) weight += 2;
-    const deltaMinutes = Math.abs(Number(placement?.startMinutes || 0) - Number(slot?.minutes || 0));
-    if (deltaMinutes <= 60) weight += 2.5;
-    else if (deltaMinutes <= 120) weight += 1.5;
-    else if (deltaMinutes <= 180) weight += 0.75;
-    const historicalOffset = scheduleAdvisorDayOffset(schedule, placement?.dateKey || '');
-    const targetOffset = scheduleAdvisorDayOffset(targetSchedule, slot?.dateKey || '');
-    if (Number.isFinite(historicalOffset) && Number.isFinite(targetOffset)) {
-      const deltaDays = Math.abs(historicalOffset - targetOffset);
-      if (deltaDays <= 1) weight += 1.5;
-      else if (deltaDays <= 3) weight += 0.75;
+  function scheduleAdvisorDaypart(value) {
+    if (value == null || value === '' || !Number.isFinite(Number(value))) return '';
+    const m = Number(value);
+    if (m < 0 || m >= 1440) return '';
+    return m >= 420 && m < 720 ? 'morning' : m >= 720 && m < 1020 ? 'afternoon' : m >= 1020 && m < 1200 ? 'early-evening' : m >= 1200 && m < 1350 ? 'prime' : 'overnight';
+  }
+
+  function scheduleAdvisorRuntime(placement = {}, row = null) {
+    const minutes = Number(placement.lengthMinutes);
+    if (!(minutes > 0) || !Number.isFinite(minutes)) return null;
+    const title = String(row ? derive.title(row) : placement.programTitle || '');
+    if (placement.importedFromReport && minutes < 30 && /downton abbey on masterpiece\s+s\.?\s*\d/i.test(title)) return { minutes: 90, estimated: true };
+    const known = row ? Number(derive.runtimeMinutes(row) || 0) : 0;
+    if (minutes < 30 && !(known > 0 && known <= 30 && Math.abs(known - minutes) <= 5)) return null;
+    if (placement.importedFromReport && known >= 45 && minutes < known * 0.5) return null;
+    return { minutes, estimated: false };
+  }
+
+  function scheduleAdvisorComparable(historical, placement, schedule, slot) {
+    const d = new Date(String(placement.dateKey || '') + 'T12:00:00');
+    const t = new Date(String(slot.dateKey || '') + 'T12:00:00');
+    const part = scheduleAdvisorDaypart(slot.minutes);
+    return Boolean(part && schedulePledgeSeason(historical) === schedulePledgeSeason(schedule) && !Number.isNaN(d.getTime()) && !Number.isNaN(t.getTime()) && d.getDay() === t.getDay() && scheduleAdvisorDaypart(placement.startMinutes) === part);
+  }
+
+  const scheduleAdvisorPeerCache = { rows: [], loadedAt: 0, pending: null, error: false };
+  function ensureScheduleAdvisorPeers() {
+    if (!state.client || scheduleAdvisorPeerCache.pending || (scheduleAdvisorPeerCache.loadedAt && Date.now() - scheduleAdvisorPeerCache.loadedAt < (scheduleAdvisorPeerCache.error ? 60000 : 300000))) return;
+    scheduleAdvisorPeerCache.pending = (async () => {
+      try {
+        const rows = [];
+        const cols = 'id,source_id,evidence_scope,season,observation_date,program_title_raw,matched_program_id,topic_primary,day_of_week,start_time_minutes,end_time_minutes,daypart,assessment_raw,assessment_signal,station_rating,actual_dollars,goal_dollars,summary,station_code,station_name';
+        for (let from = 0; ; from += 500) {
+          const { data, error } = await state.client.from('pledge_peer_evidence_observations').select(cols).order('id').range(from, from + 499);
+          if (error) throw error;
+          rows.push(...(data || []));
+          if ((data || []).length < 500) break;
+        }
+        let sources = [];
+        try {
+          const result = await state.client.from('pledge_peer_evidence_sources').select('id,source_subject,source_date').limit(1000);
+          if (!result.error) sources = result.data || [];
+        } catch (_) {}
+        const byId = new Map(sources.map(row => [String(row.id), row]));
+        scheduleAdvisorPeerCache.rows = rows.map(row => ({ ...row, source: byId.get(String(row.source_id)) || null }));
+        scheduleAdvisorPeerCache.error = false;
+      } catch (error) {
+        console.warn('Scheduler peer evidence unavailable.', error);
+        scheduleAdvisorPeerCache.error = true;
+      } finally {
+        scheduleAdvisorPeerCache.loadedAt = Date.now();
+        scheduleAdvisorPeerCache.pending = null;
+        if (!els.scheduleProgramModal?.classList.contains('hidden') && state.selectedScheduleSlot) renderProgramPicker();
+      }
+    })();
+  }
+
+  function scheduleAdvisorPeerMatches(schedule, slot, rows = scheduleAdvisorPeerCache.rows) {
+    const part = scheduleAdvisorDaypart(slot.minutes);
+    const date = new Date(String(slot.dateKey || '') + 'T12:00:00');
+    const weekday = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][date.getDay()];
+    const season = schedulePledgeSeason(schedule);
+    if (!part || !weekday) return [];
+    const accepted = [], seen = new Set();
+    for (const row of rows) {
+      if (String(row.season || '').trim().toLowerCase() !== season.toLowerCase() || String(row.day_of_week || '').trim().toLowerCase() !== weekday) continue;
+      if (row.observation_date) {
+        const event = new Date(String(row.observation_date) + 'T12:00:00');
+        if (Number.isNaN(event.getTime()) || event.getDay() !== date.getDay() || schedulePledgeSeason({startDate:row.observation_date}) !== season) continue;
+      }
+      const label = String(row.daypart || '').toLowerCase().trim().replace(/\s+/g,'-');
+      const normalized = ['prime-time','primetime'].includes(label) ? 'prime' : label;
+      const start = row.start_time_minutes == null ? null : Number(row.start_time_minutes);
+      const end = row.end_time_minutes == null ? null : Number(row.end_time_minutes);
+      if (!(normalized === part || (start !== null && scheduleAdvisorDaypart(start) === part) || (start !== null && end !== null && start <= Number(slot.minutes) && Number(slot.minutes) < end))) continue;
+      const signal = row.assessment_signal == null ? null : Number(row.assessment_signal);
+      const assessment = String(row.assessment_raw || row.summary || '');
+      const metGoal = Number(row.goal_dollars) > 0 && row.actual_dollars != null && Number(row.actual_dollars) >= Number(row.goal_dollars);
+      if (!(signal > 0 || (signal === 0 && (metGoal || /\bmet (?:its |the |their |a )?(?:\$[\d,]+ )?goal\b/i.test(assessment))))) continue;
+      const topic = utils.normalizeText(row.topic_primary);
+      if (!topic || !(row.station_name || row.station_code)) continue;
+      const key = [row.station_code || row.station_name,row.observation_date || row.source?.source_date || row.source_id,utils.normalizeLookupKey(row.program_title_raw || topic)].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      accepted.push({...row,topic,signal});
     }
-    return weight;
+    return accepted;
+  }
+
+  function scheduleAdvisorPeerLabel(row) {
+    const source = row.source?.source_subject || ('Source #' + row.source_id);
+    const date = row.observation_date || row.source?.source_date || '';
+    return [row.station_name || row.station_code,row.program_title_raw || row.topic,row.assessment_raw || row.summary || 'Positive performance',source + (date ? ' (' + date + ')' : '')].join(' · ');
   }
 
   function scheduleAdvisorHistoricalSchedules(targetSchedule = {}) {
@@ -244,7 +319,7 @@
         (historical.placements || []).forEach((placement) => {
           if (!placement || placement.isNonPledge || isPlaceholderPlacement(placement) || isRegularSchedulePlacement(placement)) return;
           const dollars = scheduleAdvisorKnownDollars(placement);
-          const minutes = Number(placement?.lengthMinutes || 0);
+          const minutes = scheduleAdvisorRuntime(placement,scheduleProgramRowForPlacement(placement))?.minutes;
           const dateKey = utils.normalizeText(placement?.dateKey || '');
           if (dollars === null || !(minutes > 0) || !dateKey) return;
           const key = `${historical.id}|${dateKey}`;
@@ -296,58 +371,53 @@
   }
 
   function buildScheduleAdvisorEvidence(schedule = {}, slot = {}) {
-    const programStats = new Map();
-    const currentUses = new Map();
-    const topicGroups = new Map();
-    const targetDate = new Date(`${slot?.dateKey || ''}T12:00:00`);
-    const targetSeason = schedulePledgeSeason(schedule);
-
-    scheduleAdvisorHistoricalSchedules(schedule).forEach((historical) => {
-      const historicalSeason = schedulePledgeSeason(historical);
-      (historical.placements || []).forEach((placement) => {
+    const programStats = new Map(), currentUses = new Map(), topicGroups = new Map(), seen = new Set();
+    const template = () => ({dollars:0,minutes:0,samples:0,estimates:0,excluded:0,comparableDollars:0,comparableMinutes:0,comparableSamples:0,comparableEstimates:0,drives:new Set(),dates:new Set()});
+    function accumulate(stats,historical,placement,dollars,runtime,comparable) {
+      if (placement.dateKey) stats.dates.add(placement.dateKey);
+      if (!runtime) { stats.excluded++; return; }
+      stats.dollars += dollars; stats.minutes += runtime.minutes; stats.samples++;
+      if (runtime.estimated) stats.estimates++;
+      if (comparable) {
+        stats.comparableDollars += dollars; stats.comparableMinutes += runtime.minutes; stats.comparableSamples++;
+        if (runtime.estimated) stats.comparableEstimates++;
+        stats.drives.add(historical.id || historical.startDate);
+      }
+    }
+    scheduleAdvisorHistoricalSchedules(schedule).forEach(historical => {
+      (historical.placements || []).forEach(placement => {
         if (!placement || placement.isNonPledge || isPlaceholderPlacement(placement) || isRegularSchedulePlacement(placement)) return;
         const dollars = scheduleAdvisorKnownDollars(placement);
-        const minutes = Number(placement?.lengthMinutes || 0);
-        if (dollars === null || !(minutes > 0)) return;
+        if (dollars === null || dollars < 0) return;
         const row = scheduleProgramRowForPlacement(placement);
         if (!row) return;
-        const rate = (dollars * 60) / minutes;
-        if (!Number.isFinite(rate)) return;
-        const weight = scheduleAdvisorContextWeight(historical, placement, schedule, slot);
-        const programKey = scheduleAdvisorProgramKey(row);
-        if (programKey) {
-          const stats = programStats.get(programKey) || { weightedRate: 0, weight: 0, samples: 0 };
-          stats.weightedRate += rate * weight;
-          stats.weight += weight;
-          stats.samples += 1;
-          programStats.set(programKey, stats);
+        const key = scheduleAdvisorProgramKey(row);
+        const identity = placement.sourceAiringHash ? 'hash:' + placement.sourceAiringHash : [historical.id,placement.id || key + '|' + placement.dateKey + '|' + placement.startMinutes].join('|');
+        if (seen.has(identity)) return;
+        seen.add(identity);
+        const runtime = scheduleAdvisorRuntime(placement,row);
+        const comparable = scheduleAdvisorComparable(historical,placement,schedule,slot);
+        if (key) {
+          const stats = programStats.get(key) || template();
+          accumulate(stats,historical,placement,dollars,runtime,comparable);
+          programStats.set(key,stats);
         }
-
         const topic = utils.normalizeText(derive.topicPrimary(row));
         if (!topic) return;
         const topicKey = utils.normalizeLookupKey(topic);
-        const group = topicGroups.get(topicKey) || { topic, weightedRate: 0, weight: 0, samples: 0, matchingSeason: 0, matchingWeekday: 0, closeTime: 0 };
-        group.weightedRate += rate * weight;
-        group.weight += weight;
-        group.samples += 1;
-        if (historicalSeason === targetSeason) group.matchingSeason += 1;
-        const historicalDate = new Date(`${placement.dateKey}T12:00:00`);
-        if (!Number.isNaN(historicalDate.getTime()) && !Number.isNaN(targetDate.getTime()) && historicalDate.getDay() === targetDate.getDay()) group.matchingWeekday += 1;
-        if (Math.abs(Number(placement.startMinutes || 0) - Number(slot.minutes || 0)) <= 120) group.closeTime += 1;
-        topicGroups.set(topicKey, group);
+        const group = topicGroups.get(topicKey) || {topic,...template()};
+        accumulate(group,historical,placement,dollars,runtime,comparable);
+        topicGroups.set(topicKey,group);
       });
     });
-
-    (schedule?.placements || []).forEach((placement) => {
+    (schedule.placements || []).forEach(placement => {
       if (!placement || placement.isNonPledge || isPlaceholderPlacement(placement) || isRegularSchedulePlacement(placement)) return;
       const row = scheduleProgramRowForPlacement(placement);
       if (!row) return;
       const key = scheduleAdvisorProgramKey(row);
-      if (!key) return;
-      currentUses.set(key, (currentUses.get(key) || 0) + 1);
+      if (key) currentUses.set(key,(currentUses.get(key)||0)+1);
     });
-
-    return { programStats, currentUses, topicGroups };
+    return {programStats,currentUses,topicGroups};
   }
 
   function scheduleAdvisorEvidence(schedule = {}, slot = {}) {
@@ -359,16 +429,22 @@
   }
 
   function scheduleAdvisorTopicStats(schedule = {}, slot = {}, evidence = null) {
-    const groups = evidence?.topicGroups || scheduleAdvisorEvidence(schedule, slot).topicGroups;
-    return [...groups.values()]
-      .map((group) => {
-        const averageRate = group.weight > 0 ? group.weightedRate / group.weight : 0;
-        const confidence = Math.min(1, group.samples / 5);
-        return { ...group, averageRate, rankScore: averageRate * (0.72 + (0.28 * confidence)) };
-      })
-      .filter((group) => group.averageRate >= 0)
-      .sort((a, b) => (b.rankScore - a.rankScore) || (b.samples - a.samples) || utils.compareText(a.topic, b.topic))
-      .slice(0, 5);
+    const groups = evidence?.topicGroups || scheduleAdvisorEvidence(schedule,slot).topicGroups;
+    const peersByTopic = new Map();
+    for (const peer of scheduleAdvisorPeerMatches(schedule,slot)) {
+      const key = utils.normalizeLookupKey(peer.topic);
+      if (!peersByTopic.has(key)) peersByTopic.set(key,[]);
+      peersByTopic.get(key).push(peer);
+    }
+    const available = new Map(scheduleLookupEntries(false).filter(e => e.topicKey && rightsCheckForDate(e.row,slot.dateKey).ok).map(e => [e.topicKey,e.topic]));
+    const results = [];
+    for (const [key,topic] of available) {
+      const g = groups.get(key), peers = peersByTopic.get(key)||[], count = g?.comparableSamples||0, drives = g?.drives?.size||0;
+      const averageRate = g?.comparableMinutes > 0 ? g.comparableDollars*60/g.comparableMinutes : null;
+      if (count >= 2 && drives >= 2 && averageRate > 0) results.push({topic,kind:'local',averageRate,count,drives,estimates:g.comparableEstimates,peers});
+      else if (peers.length) results.push({topic,kind:'peer',averageRate,count,drives,peers});
+    }
+    return results.sort((a,b) => (a.kind===b.kind?0:a.kind==='local'?-1:1) || (a.kind==='local'?b.averageRate-a.averageRate || b.count-a.count:Math.max(...b.peers.map(p=>p.signal||0))-Math.max(...a.peers.map(p=>p.signal||0))) || utils.compareText(a.topic,b.topic));
   }
 
   function scheduleAdvisorProgramKey(row = {}) {
@@ -398,60 +474,43 @@
   }
 
   function scheduleAdvisorProgramFit(row = {}, schedule = {}, slot = {}, evidence = null) {
-    const runtimeMinutes = Number(derive.runtimeMinutes(row) || derive.lengthBucket(row) || 60) || 60;
-    const avgPerFundraiser = Number(derive.avgPerFundraiser(row) || 0) || 0;
-    const baseRate = avgPerFundraiser > 0 ? (avgPerFundraiser * 60) / runtimeMinutes : 0;
-    const evidenceIndex = evidence || scheduleAdvisorEvidence(schedule, slot);
-    const stats = evidenceIndex.programStats.get(scheduleAdvisorProgramKey(row)) || null;
-    const contextualRate = stats?.weight > 0 ? stats.weightedRate / stats.weight : 0;
-    const contextSamples = Number(stats?.samples || 0);
-    const blendedRate = contextualRate > 0
-      ? ((contextualRate * 0.72) + (baseRate * 0.28))
-      : baseRate;
-    const currentUses = scheduleAdvisorCurrentFundraiserUses(row, schedule, evidenceIndex);
-    const freshnessFactor = currentUses === 0 ? 1.06 : Math.max(0.55, 1 - (currentUses * 0.16));
-    const rawScore = Math.max(0, blendedRate * freshnessFactor) + Math.min(40, contextSamples * 5);
-    const reasons = [];
-    if (contextSamples) reasons.push(`${contextSamples} contextual result${contextSamples === 1 ? '' : 's'}`);
-    else if (baseRate > 0) reasons.push('overall title history');
-    else reasons.push('limited financial history');
-    if (currentUses === 0) reasons.push('not yet used this fundraiser');
-    else reasons.push(`${currentUses} use${currentUses === 1 ? '' : 's'} this fundraiser`);
-    return { rawScore, contextualRate, baseRate, contextSamples, currentUses, reason: reasons.join(' · ') };
+    const index = evidence || scheduleAdvisorEvidence(schedule,slot);
+    const stats = index.programStats.get(scheduleAdvisorProgramKey(row));
+    const baseRate = stats?.minutes > 0 ? stats.dollars*60/stats.minutes : null;
+    const contextualRate = stats?.comparableMinutes > 0 ? stats.comparableDollars*60/stats.comparableMinutes : null;
+    const contextSamples = stats?.comparableSamples||0, currentUses = scheduleAdvisorCurrentFundraiserUses(row,schedule,index);
+    const id = scheduleRowLookupId(row), title = utils.normalizeLookupKey(derive.title(row)), topic = utils.normalizeLookupKey(derive.topicPrimary(row));
+    const peers = scheduleAdvisorPeerMatches(schedule,slot).filter(p=>utils.normalizeLookupKey(p.topic)===topic);
+    const titlePeers = peers.filter(p=>(p.matched_program_id!=null && String(p.matched_program_id)===id)||(p.program_title_raw && utils.normalizeLookupKey(p.program_title_raw)===title));
+    const evidenceTier = contextSamples>=2 && stats.drives.size>=2 ? 4 : contextSamples ? 3 : titlePeers.length ? 2 : baseRate!==null ? 1 : 0;
+    const rawScore = Math.max(0,contextualRate??baseRate??0)*Math.max(.55,1-currentUses*.16);
+    return {evidenceTier,rawScore,baseRate,contextualRate,contextSamples,currentUses,samples:stats?.samples||0,estimates:stats?.estimates||0,excluded:stats?.excluded||0,dates:[...(stats?.dates||[])],titlePeers,topicPeers:peers.filter(p=>!titlePeers.includes(p)),drives:stats?.drives?.size||0};
+  }
+
+  function scheduleAdvisorProgramPerformanceHtml(fit,row) {
+    if (!fit) return '';
+    const rate = value => value===null?'Not available':utils.formatMoney(value)+'/hr';
+    const historical = fit.samples ? rate(fit.baseRate)+' · '+fit.samples+' airings' : fit.excluded||scheduleEntryHasAired(row)?'No usable timed results':state.scheduleAiringHistoryLoaded?'No known historical airings':'History not yet verified';
+    const context = fit.contextSamples ? rate(fit.contextualRate)+' · '+fit.contextSamples+' comparable airing(s), '+fit.drives+' fundraiser(s)' : 'No comparable WNMU results';
+    const caveats = [fit.estimates?fit.estimates+' estimated runtime(s)':'',fit.excluded?fit.excluded+' questionable runtime(s) excluded':''].filter(Boolean);
+    const peerHtml = fit.titlePeers.map(p=>'<span class="schedule-program-peer"><strong>External title evidence:</strong> '+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join('');
+    const topicHtml = fit.topicPeers.length?'<span class="schedule-program-peer">External topic evidence: '+utils.escapeHtml([...new Set(fit.topicPeers.map(p=>p.station_name||p.station_code))].join(', '))+' (not title-specific)</span>':'';
+    return '<div class="schedule-program-performance"><span><strong>WNMU historical:</strong> '+utils.escapeHtml(historical)+'</span><span><strong>Comparable slot:</strong> '+utils.escapeHtml(context)+'</span><span><strong>Uses this fundraiser:</strong> '+fit.currentUses+'</span></div>'+(caveats.length?'<span class="schedule-program-fit-note">'+utils.escapeHtml(caveats.join(' · '))+'</span>':'')+peerHtml+topicHtml;
   }
 
   function renderScheduleAdvisorPanel(schedule = {}, slot = {}, currentPlacement = null, evidence = null) {
-    const dayStrength = scheduleAdvisorDayStrength(schedule, slot);
-    const topics = scheduleAdvisorTopicStats(schedule, slot, evidence);
-    const occurrence = scheduleAdvisorOccurrenceLabel(schedule, slot?.dateKey || '');
-    const season = schedulePledgeSeason(schedule);
-    const timeLabel = utils.minutesToLabel(Number(slot?.minutes || 0));
-    const activeTopicKey = utils.normalizeLookupKey(state.scheduleProgramTopicFilter || '');
-    const topicHtml = topics.length
-      ? topics.map((topic) => {
-          const active = activeTopicKey && activeTopicKey === utils.normalizeLookupKey(topic.topic);
-          const confidence = topic.samples >= 6 ? 'good history' : (topic.samples >= 3 ? 'some history' : 'limited history');
-          return `<button type="button" class="schedule-advisor-topic ${active ? 'active' : ''}" data-schedule-advisor-topic="${utils.escapeHtml(topic.topic)}"><strong>${utils.escapeHtml(topic.topic)}</strong><span>${utils.escapeHtml(utils.formatMoney(topic.averageRate))}/hr · ${utils.escapeHtml(confidence)}</span></button>`;
-        }).join('')
-      : '<div class="schedule-hint">Not enough completed historical program results to rank topics for this slot yet.</div>';
-    return `
-      <section class="schedule-advisor-panel" aria-label="Best fit recommendations">
-        <div class="schedule-advisor-heading">
-          <div>
-            <strong>Best fit for this slot</strong>
-            <span>${utils.escapeHtml(occurrence)} · ${utils.escapeHtml(timeLabel)} · ${utils.escapeHtml(season)} pledge</span>
-          </div>
-          <div class="schedule-advisor-day ${utils.escapeHtml(dayStrength.tone)}">
-            <strong>${utils.escapeHtml(dayStrength.label)}</strong>
-            <span>${utils.escapeHtml(dayStrength.detail)}</span>
-          </div>
-        </div>
-        <div class="schedule-advisor-copy">Historical season, fundraiser position, weekday, and time-of-day are blended below. Click a topic to rank matching programs for this exact slot.</div>
-        <div class="schedule-advisor-topics">${topicHtml}</div>
-      </section>
-    `;
+    const topics = scheduleAdvisorTopicStats(schedule,slot,evidence);
+    const occurrence = scheduleAdvisorOccurrenceLabel(schedule,slot.dateKey);
+    const season = schedulePledgeSeason(schedule), timeLabel = utils.minutesToLabel(Number(slot.minutes||0));
+    const active = utils.normalizeLookupKey(state.scheduleProgramTopicFilter||'');
+    const topicHtml = topics.length ? topics.map(topic=>{
+      const detail = topic.kind==='local'?'WNMU history · '+utils.formatMoney(topic.averageRate)+'/hr · '+topic.count+' airings / '+topic.drives+' drives'+(topic.estimates?' · estimated runtime':''):'External evidence · '+[...new Set(topic.peers.map(p=>p.station_name||p.station_code))].join(', ');
+      const peerLines=topic.kind==='peer'?topic.peers.map(p=>'<span class="schedule-advisor-peer-source">'+utils.escapeHtml(scheduleAdvisorPeerLabel(p))+'</span>').join(''):'';
+      return '<button type="button" class="schedule-advisor-topic '+(active===utils.normalizeLookupKey(topic.topic)?'active':'')+'" data-schedule-advisor-topic="'+utils.escapeHtml(topic.topic)+'"><strong>'+utils.escapeHtml(topic.topic)+'</strong><span>'+utils.escapeHtml(detail)+'</span>'+peerLines+'</button>';
+    }).join(''):'<div class="schedule-hint">'+(scheduleAdvisorPeerCache.pending?'Checking peer-station reports…':'Insufficient comparable evidence to recommend programming for this slot.')+'</div>';
+    const status = scheduleAdvisorPeerCache.error?' · External reports unavailable; reopen to retry.':scheduleAdvisorPeerCache.pending?' · Checking external reports…':'';
+    return '<section class="schedule-advisor-panel" aria-label="Best fit recommendations"><div class="schedule-advisor-heading"><div><strong>Best fit for this slot</strong><span>'+utils.escapeHtml(occurrence+' · '+timeLabel+' · '+season+' pledge')+'</span></div><div class="schedule-advisor-day"><strong>'+utils.escapeHtml(scheduleAdvisorDaypart(slot.minutes).replace('-',' '))+'</strong><span>Same season · weekday · daypart</span></div></div><div class="schedule-advisor-copy">WNMU evidence: at least two comparable airings across two fundraisers. External results are not WNMU projections.'+utils.escapeHtml(status)+'</div><div class="schedule-advisor-topics">'+topicHtml+'</div></section>';
   }
-
 
   function openScheduleAdvisorTopic(topic = '') {
     const nextTopic = utils.normalizeText(topic || '');
@@ -3909,17 +3968,10 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
           fit
         };
       });
-    const rawValues = decorated.filter((entry) => entry.rights.ok && entry.fit).map((entry) => Number(entry.fit.rawScore || 0));
-    const maxRaw = rawValues.length ? Math.max(...rawValues) : 0;
-    const minRaw = rawValues.length ? Math.min(...rawValues) : 0;
-    decorated.forEach((entry) => {
-      if (!entry.fit) { entry.fitScore = null; return; }
-      if (maxRaw <= minRaw) entry.fitScore = entry.fit.rawScore > 0 ? 78 : 50;
-      else entry.fitScore = Math.round(52 + ((entry.fit.rawScore - minRaw) / (maxRaw - minRaw)) * 43);
-    });
     return decorated
       .sort((a, b) => {
         if (a.rights.ok !== b.rights.ok) return a.rights.ok ? -1 : 1;
+        if (!usingNonPledge && Number(b.fit?.evidenceTier || 0) !== Number(a.fit?.evidenceTier || 0)) return Number(b.fit?.evidenceTier || 0) - Number(a.fit?.evidenceTier || 0);
         if (!usingNonPledge && Number(b.fit?.rawScore || 0) !== Number(a.fit?.rawScore || 0)) return Number(b.fit?.rawScore || 0) - Number(a.fit?.rawScore || 0);
         return utils.compareText(derive.title(a.row), derive.title(b.row));
       })
@@ -5361,6 +5413,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const editable = canScheduleEdit();
     state.scheduleNonPledgeMode = false;
     void ensureScheduleAiringHistoryLoaded();
+    ensureScheduleAdvisorPeers();
     populateScheduleTopicSelect();
     els.scheduleSlotLabel.textContent = slotLabel(slot.dateKey, slot.minutes);
     if (els.scheduleProgramSearch) {
@@ -5431,29 +5484,29 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         : `<div class="schedule-hint">No ${usingNonPledge ? 'Program Library' : 'database'} titles matched ${utils.escapeHtml(descriptor)}.</div>`;
     } else {
       const resultsHeading = hasTopic
-        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>Recommended programs for ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>Ranked for ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}. Click Schedule to place a title in this block.</span></div><span class="schedule-recommendation-count">${utils.escapeHtml(String(matches.length))} match${matches.length === 1 ? '' : 'es'}</span></div>`
+        ? `<div class="schedule-recommendation-results-head"><button type="button" class="ghost schedule-recommendation-back" data-schedule-advisor-back>← Back to Best Fit topics</button><div><strong>Recommended programs for ${utils.escapeHtml(state.scheduleProgramTopicFilter || 'this topic')}</strong><span>Comparable title results first; broader history is not slot evidence. ${utils.escapeHtml(slotLabel(slot.dateKey, slot.minutes))}.</span></div><span class="schedule-recommendation-count">${utils.escapeHtml(String(matches.length))} match${matches.length === 1 ? '' : 'es'}</span></div>`
         : '';
-      els.scheduleProgramResults.innerHTML = resultsHeading + matches.map(({ row, rights, isNonPledge, fit, fitScore }) => {
+      els.scheduleProgramResults.innerHTML = resultsHeading + matches.map(({ row, rights, isNonPledge, fit }) => {
         const runtimeLabel = lengthMetaLabel(row);
         const rightsBegin = derive.rightsBegin(row) ? utils.formatDate(derive.rightsBegin(row)) : '—';
         const rightsEnd = derive.rightsEnd(row) ? utils.formatDate(derive.rightsEnd(row)) : '—';
         const topicText = derive.topicPrimary(row) || 'No topic';
-        const airDatesText = airDatesSummaryForScheduleRow(row);
+        const dates = [...new Set([...airDatesForScheduleRow(row), ...(fit?.dates || [])])].sort().reverse();
+        const fallback = derive.allAirDatesDisplay(row);
+        const airDatesText = dates.length ? 'Air dates: '+dates.map(value=>utils.formatDate(value,value)).join(', ') : fallback && fallback!=='—'?'Air dates: '+fallback:airDatesSummaryForScheduleRow(row);
         const programLookupId = scheduleRowLookupId(row);
-        const fitBadge = !isNonPledge && Number.isFinite(Number(fitScore))
-          ? `<span class="schedule-fit-score" title="Relative fit among the titles matching the current filters">Fit ${utils.escapeHtml(String(fitScore))}</span>`
-          : '';
-        const fitReason = !isNonPledge && fit?.reason
-          ? `<span class="schedule-program-fit-note">${utils.escapeHtml(fit.reason)}</span>`
-          : '';
+        const description = utils.normalizeText(derive.description(row));
+        const descriptionHtml = '<span class="schedule-program-description">'+utils.escapeHtml(description || 'No description in library.')+'</span>';
+        const performanceHtml = !isNonPledge ? scheduleAdvisorProgramPerformanceHtml(fit,row) : '';
         return `
           <article class="schedule-program-match ${rights.ok ? '' : 'blocked'} ${isNonPledge ? 'external' : ''}">
             <div class="schedule-program-match-main" data-program-open-id="${utils.escapeHtml(programLookupId)}" tabindex="0" role="button">
-              <div class="schedule-match-title-row"><strong class="schedule-match-title">${utils.escapeHtml(derive.title(row) || 'Untitled program')}</strong>${fitBadge}</div>
+              <div class="schedule-match-title-row"><strong class="schedule-match-title">${utils.escapeHtml(derive.title(row) || 'Untitled program')}</strong></div>
               <span class="schedule-program-match-meta">${utils.escapeHtml(runtimeLabel)} · ${utils.escapeHtml(derive.nola(row) || 'No NOLA')} · ${utils.escapeHtml(topicText)}</span>
               <span class="schedule-program-rights">Rights: ${utils.escapeHtml(rightsBegin)} → ${utils.escapeHtml(rightsEnd)}</span>
               <span class="schedule-program-air-dates">${utils.escapeHtml(airDatesText)}</span>
-              ${fitReason}
+              ${descriptionHtml}
+              ${performanceHtml}
               ${rights.ok ? '' : `<span class="schedule-program-warning">Not available on ${utils.escapeHtml(utils.formatDate(slot.dateKey))}</span>`}
             </div>
             <div class="schedule-program-match-actions">
