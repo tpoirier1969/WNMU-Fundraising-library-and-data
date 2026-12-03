@@ -259,7 +259,7 @@
       } finally {
         scheduleAdvisorPeerCache.loadedAt = Date.now();
         scheduleAdvisorPeerCache.pending = null;
-        if (els.scheduleProgramModal && !els.scheduleProgramModal.classList.contains('hidden') && state.selectedScheduleSlot) renderProgramPicker();
+        if (els.scheduleProgramModal && !els.scheduleProgramModal.classList.contains('hidden') && state.selectedScheduleSlot) renderProgramPicker({ evidenceOnly: true });
       }
     })();
   }
@@ -676,7 +676,7 @@
     if (!nextTopic) return false;
     state.scheduleProgramTopicFilter = nextTopic;
     if (els.scheduleProgramTopicSelect) els.scheduleProgramTopicSelect.value = nextTopic;
-    renderProgramPicker();
+    renderProgramPicker({ resultsOnly: true });
     window.requestAnimationFrame(() => {
       const results = els.scheduleProgramResults || document.getElementById('schedule-program-results');
       if (results) {
@@ -691,7 +691,7 @@
   function closeScheduleAdvisorTopic() {
     state.scheduleProgramTopicFilter = '';
     if (els.scheduleProgramTopicSelect) els.scheduleProgramTopicSelect.value = '';
-    renderProgramPicker();
+    renderProgramPicker({ resultsOnly: true });
     window.requestAnimationFrame(() => {
       const advisor = document.querySelector('.schedule-advisor-panel');
       if (advisor) advisor.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3785,7 +3785,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         renderScheduleGrid();
         renderHomeDriveSummary();
       }
-      if (!els.scheduleProgramModal?.classList.contains('hidden')) renderProgramPicker();
+      if (els.scheduleProgramModal && !els.scheduleProgramModal.classList.contains('hidden')) renderProgramPicker({ evidenceOnly: true });
     }
   }
 
@@ -3970,7 +3970,6 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const existing = state.scheduleSlotRescueCache[cacheKey];
     if (existing?.loading || existing?.loaded) return existing;
     state.scheduleSlotRescueCache[cacheKey] = { loading: true, loaded: false, error: '', candidates: [] };
-    if (!els.scheduleProgramModal?.classList.contains('hidden')) renderProgramPicker();
     try {
       const rows = await ensureScheduleImportedAiringsLoaded();
       state.scheduleSlotRescueCache[cacheKey] = {
@@ -3987,7 +3986,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         candidates: []
       };
     }
-    if (!els.scheduleProgramModal?.classList.contains('hidden')) renderProgramPicker();
+    refreshSelectedSlotRescue();
     return state.scheduleSlotRescueCache[cacheKey];
   }
 
@@ -5515,6 +5514,29 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     `;
   }
 
+  // Only replace the recommendations when newly loaded evidence changes them.
+  // Leave the rest of the picker, including unsaved inputs, untouched.
+  function refreshScheduleAdvisorPanel(schedule,slot,currentPlacement,advisorEvidence) {
+    const host = document.getElementById('schedule-placeholder-controls');
+    const current = host?.querySelector('.schedule-advisor-panel');
+    if (!current) return;
+    const expanded = new Set([...current.querySelectorAll('details[data-advisor-report-topic][open]')].map(node=>node.dataset.advisorReportTopic));
+    const template = document.createElement('template');
+    template.innerHTML = renderScheduleAdvisorPanel(schedule,slot,currentPlacement,advisorEvidence);
+    const next = template.content.firstElementChild;
+    if (!next) return;
+    current.replaceWith(next);
+    next.querySelectorAll('details[data-advisor-report-topic]').forEach(node=>{if (expanded.has(node.dataset.advisorReportTopic)) node.open = true;});
+    bindScheduleAdvisorTopicButtons();
+    setupScheduleAdvisorMasonry();
+  }
+
+  function refreshSelectedSlotRescue() {
+    if (!els.scheduleProgramModal || els.scheduleProgramModal.classList.contains('hidden')) return;
+    const schedule=getActiveSchedule(), slot=state.selectedScheduleSlot;
+    if (schedule && slot) renderScheduleSlotRescue(schedule,slot,findPlacementForSlot(schedule,slot.key),canScheduleEdit());
+  }
+
   function syncPlanningControls(schedule = {}, slot = {}, currentPlacement = null, editable = false, advisorEvidence = null) {
     const host = document.getElementById('schedule-placeholder-controls');
     if (!host) return;
@@ -5630,7 +5652,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     return true;
   }
 
-  function renderProgramPicker() {
+  function renderProgramPicker(options = {}) {
+    const resultsOnly = options.resultsOnly === true;
+    const evidenceOnly = options.evidenceOnly === true;
     const schedule = getActiveSchedule();
     const slot = state.selectedScheduleSlot;
     if (!(schedule && slot)) return;
@@ -5638,10 +5662,10 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     state.scheduleNonPledgeMode = false;
     void ensureScheduleAiringHistoryLoaded();
     ensureScheduleAdvisorPeers();
-    populateScheduleTopicSelect();
+    if (!resultsOnly && !evidenceOnly) populateScheduleTopicSelect();
     els.scheduleSlotLabel.textContent = slotLabel(slot.dateKey, slot.minutes);
     if (els.scheduleProgramSearch) {
-      els.scheduleProgramSearch.value = state.scheduleProgramQuery || '';
+      if (els.scheduleProgramSearch.value !== (state.scheduleProgramQuery || '')) els.scheduleProgramSearch.value = state.scheduleProgramQuery || '';
       els.scheduleProgramSearch.disabled = !editable;
     }
     if (els.scheduleProgramTopicSelect) {
@@ -5673,17 +5697,28 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const hasExtraFilters = Boolean(state.scheduleFilterUnaired || state.scheduleFilterRightsStartYear || state.scheduleFilterTopEarner || state.scheduleFilterNewThisFundraiser);
     const sourceCount = scheduleLookupEntries(usingNonPledge).length;
     const currentPlacement = findPlacementForSlot(schedule, slot.key);
-    syncPlanningControls(schedule, slot, currentPlacement, editable, advisorEvidence);
-    bindScheduleAdvisorTopicButtons();
-    renderManualResultControls(currentPlacement, editable);
-    renderScheduleSlotRescue(schedule, slot, currentPlacement, editable);
+    if (evidenceOnly) {
+      refreshScheduleAdvisorPanel(schedule,slot,currentPlacement,advisorEvidence);
+    } else if (resultsOnly) {
+      const activeTopic = utils.normalizeLookupKey(state.scheduleProgramTopicFilter || '');
+      document.querySelectorAll('#schedule-placeholder-controls [data-schedule-advisor-topic]').forEach(button=>{
+        button.closest('.schedule-advisor-card')?.classList.toggle('active',Boolean(activeTopic && utils.normalizeLookupKey(button.dataset.scheduleAdvisorTopic)===activeTopic));
+      });
+    } else {
+      syncPlanningControls(schedule, slot, currentPlacement, editable, advisorEvidence);
+      bindScheduleAdvisorTopicButtons();
+      renderManualResultControls(currentPlacement, editable);
+      renderScheduleSlotRescue(schedule, slot, currentPlacement, editable);
+    }
 
+    if (!resultsOnly && !evidenceOnly) {
     if (!editable) {
       showScheduleModalWarning('Viewer mode. Sign in as admin to create, move, remove, or edit scheduled programs.', 'warn');
     } else if (state.scheduleModalWarning?.text) {
       showScheduleModalWarning(state.scheduleModalWarning.text, state.scheduleModalWarning.type || 'warn');
     } else {
       showScheduleModalWarning('', '');
+    }
     }
 
     if (usingNonPledge && state.nonPledgeLoadState === 'loading') {
@@ -5747,6 +5782,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       }).join('');
     }
 
+    updateScheduleAssignmentNote(editable,slot);
+    if (resultsOnly || evidenceOnly) return;
+
     if (currentPlacement) {
       const placeholder = isPlaceholderPlacement(currentPlacement);
       const regular = isRegularSchedulePlacement(currentPlacement);
@@ -5789,6 +5827,11 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       }
     }
     if (els.schedulePastePlacementButton) els.schedulePastePlacementButton.disabled = !editable || !hasScheduleClipboard();
+
+  }
+
+
+  function updateScheduleAssignmentNote(editable,slot) {
     if (els.scheduleAssignmentNote) {
       if (!editable) {
         els.scheduleAssignmentNote.textContent = 'Viewer mode is read-only. Rights dates are shown so you can still review what fits this slot.';
@@ -5804,7 +5847,6 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       }
     }
   }
-
 
   async function saveActiveScheduleDraft(options = {}) {
     if (!canScheduleEdit()) { setNotice('Sign in as admin to edit fundraiser calendars.', 'warn'); return false; }
@@ -6137,7 +6179,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     }
     state.scheduleProgramQuery = title;
     if (els.scheduleProgramSearch) els.scheduleProgramSearch.value = title;
-    renderProgramPicker();
+    renderProgramPicker({resultsOnly:true});
     showScheduleModalWarning(`Showing library matches for “${title}”. Pick Schedule to replace the placeholder with a real program.`, 'ok');
     return true;
   }
@@ -7750,8 +7792,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     };
     const reopenSelectedSchedule = (event) => {
       const scheduleId = String(event.target?.value || state.activeScheduleId || '');
-      if (!scheduleId || scheduleId === DELETE_ACTIVE_SCHEDULE_OPTION) return;
-      activateScheduleById(scheduleId, { focusCalendar: true });
+      if (!scheduleId || scheduleId === DELETE_ACTIVE_SCHEDULE_OPTION || scheduleId !== state.activeScheduleId) return;
+      const pane=document.querySelector('[data-workspace-pane="scheduling"]');
+      if (pane && pane.dataset.mobileMode !== 'calendar') {
+        pane.dataset.mobileMode='calendar';
+        App.app?.ensureMobileModeControls?.();
+      }
     };
     const schedulingPane = document.querySelector('[data-workspace-pane="scheduling"]');
     schedulingPane?.addEventListener('click', event => {
@@ -7902,7 +7948,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.scheduleProgramSearch?.addEventListener('input', (event) => {
       state.scheduleProgramQuery = event.target.value || '';
       window.clearTimeout(scheduleProgramSearchTimer);
-      scheduleProgramSearchTimer = window.setTimeout(renderProgramPicker, 120);
+      scheduleProgramSearchTimer = window.setTimeout(()=>renderProgramPicker({resultsOnly:true}), 120);
     });
     els.scheduleProgramPicker?.addEventListener('click', (event) => {
       const saveWindow = event.target.closest('#schedule-fundraising-window-save-button');
@@ -7943,12 +7989,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.scheduleProgramPicker?.addEventListener('change', (event) => {
       if (event.target?.id !== 'schedule-filter-new-fundraiser') return;
       state.scheduleFilterNewThisFundraiser = Boolean(event.target.checked);
-      renderProgramPicker();
+      renderProgramPicker({resultsOnly:true});
     });
-    els.scheduleProgramTopicSelect?.addEventListener('change', (event) => { state.scheduleProgramTopicFilter = event.target.value || ''; renderProgramPicker(); });
-    els.scheduleFilterUnaired?.addEventListener('change', (event) => { state.scheduleFilterUnaired = Boolean(event.target.checked); renderProgramPicker(); });
-    els.scheduleFilterRightsStartYear?.addEventListener('change', (event) => { state.scheduleFilterRightsStartYear = Boolean(event.target.checked); renderProgramPicker(); });
-    els.scheduleFilterTopEarner?.addEventListener('change', (event) => { state.scheduleFilterTopEarner = Boolean(event.target.checked); renderProgramPicker(); });
+    els.scheduleProgramTopicSelect?.addEventListener('change', (event) => { state.scheduleProgramTopicFilter = event.target.value || ''; renderProgramPicker({resultsOnly:true}); });
+    els.scheduleFilterUnaired?.addEventListener('change', (event) => { state.scheduleFilterUnaired = Boolean(event.target.checked); renderProgramPicker({resultsOnly:true}); });
+    els.scheduleFilterRightsStartYear?.addEventListener('change', (event) => { state.scheduleFilterRightsStartYear = Boolean(event.target.checked); renderProgramPicker({resultsOnly:true}); });
+    els.scheduleFilterTopEarner?.addEventListener('change', (event) => { state.scheduleFilterTopEarner = Boolean(event.target.checked); renderProgramPicker({resultsOnly:true}); });
     els.scheduleBreakModeSelect?.addEventListener('change', () => { void updateBreakMode().catch((error) => setNotice(error?.message || 'Could not update break mode.', 'warn')); });
     els.scheduleManualResultSaveButton?.addEventListener('click', () => { void saveManualResultToSelectedPlacement(); });
     els.scheduleManualResultClearButton?.addEventListener('click', () => { void clearManualResultFromSelectedPlacement(); });
