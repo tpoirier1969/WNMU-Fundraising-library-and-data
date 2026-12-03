@@ -190,7 +190,20 @@
   function formatMoney(value) { return Number(value || 0).toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }); }
   function formatNumber(value) { return Number(value || 0).toLocaleString(); }
   function formatPercent(value) { return Number.isFinite(value) ? `${value > 0 ? '+' : ''}${Math.round(value)}%` : '—'; }
-  function note(message, type = '') { dom.notice.textContent = message; dom.notice.className = `notice ${type}`.trim(); }
+  function note(message, type = '') {
+    dom.notice.textContent = message;
+    dom.notice.className = `notice ${type}`.trim();
+    if (!type && /^Loaded /.test(message)) {
+      const disclosure = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Data coverage and loading details';
+      const body = document.createElement('div');
+      body.textContent = message;
+      disclosure.append(summary,body);
+      dom.notice.replaceChildren(disclosure);
+      dom.notice.classList.add('analytics-coverage');
+    }
+  }
   function isMissingTopic(value) {
     const key = lookupKey(value);
     return !key || ['uncategorized', 'unassigned', 'unknown', 'unspecified', 'n a', 'na'].includes(key);
@@ -3092,7 +3105,10 @@ function outlierSummary(values = []) {
     dom.chartNote.textContent = state.question === 'seasonOverview'
       ? 'Graph uses fundraiser total dollars from saved schedules when no content filters are active.'
       : (question.metricDriven ? `Graph uses ${metricLabel()} from the selected ranking metric.` : (rows.length > 12 ? 'Graph shows the first 12 rows. The table below shows everything that matches.' : 'Graph follows the selected question and filters.'));
-    dom.read.innerHTML = `${analysisGuidanceHtml()}${question.read(rows)}`;
+    const guidance = root.getElementById('analysis-guidance');
+    guidance.innerHTML = analysisGuidanceHtml();
+    guidance.classList.toggle('hidden', !guidance.innerHTML.trim());
+    dom.read.innerHTML = question.read(rows);
     renderStats(rows, question);
     renderChart(rows, question);
     renderTable(rows, question.columns);
