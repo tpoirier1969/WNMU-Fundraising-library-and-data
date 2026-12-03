@@ -4194,6 +4194,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     }
     const builderTitle = document.getElementById('schedule-builder-title');
     if (builderTitle) builderTitle.textContent = working.title || state.scheduleDraft.title || 'New fundraiser';
+    [['schedule-performance-report','reports.html?report=fundraiser&fundraiser='],['schedule-strategy-report','programming-strategy.html?fundraiser=']].forEach(([id,prefix]) => {
+      const link = document.getElementById(id);
+      if (!link) return;
+      link.style.display = schedule?.id ? 'inline-flex' : 'none';
+      if (schedule?.id) link.href = prefix + encodeURIComponent(schedule.id);
+    });
     if (els.scheduleGenerateButton) {
       els.scheduleGenerateButton.textContent = schedule ? 'Save fundraiser' : 'Build blank calendar';
       els.scheduleGenerateButton.title = schedule
