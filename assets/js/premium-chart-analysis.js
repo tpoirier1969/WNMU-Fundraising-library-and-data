@@ -105,7 +105,7 @@
     const byComposition = groupRows(rows, (row) => row.packageCompositionLabel || 'Composition unknown');
     const compositionTotals = [...byComposition.entries()]
       .map(([label, group]) => ({ label, value: metricForRows(group, metric) }))
-      .sort((a, b) => b.value - a.value);
+      .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
     const keep = new Set(compositionTotals.slice(0, maxSeries).map((item) => item.label));
     const seriesLabels = [...keep];
     if (compositionTotals.length > maxSeries) seriesLabels.push('Remaining compositions');
@@ -133,11 +133,11 @@
     const mapped = rows.filter((row) => row.topicPrimary && row.packageCompositionLabel);
     const topicTotals = [...groupRows(mapped, (row) => row.topicPrimary).entries()]
       .map(([label, group]) => ({ label, value: metricForRows(group, metric) }))
-      .sort((a, b) => b.value - a.value)
+      .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity))
       .slice(0, maxTopics);
     const compositionTotals = [...groupRows(mapped, (row) => row.packageCompositionLabel).entries()]
       .map(([label, group]) => ({ label, value: metricForRows(group, metric) }))
-      .sort((a, b) => b.value - a.value)
+      .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity))
       .slice(0, maxCompositions);
     const topics = topicTotals.map((item) => item.label);
     const compositions = compositionTotals.map((item) => item.label);
