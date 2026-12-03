@@ -246,6 +246,22 @@
     .fundraiser-option-number{white-space:nowrap;font-variant-numeric:tabular-nums}
     .fundraiser-picker-note{font-size:.73rem;color:var(--muted);line-height:1.4;padding:8px 4px}
     @media(max-width:600px){#year-options.fundraiser-options{width:100%;max-width:100%}.fundraiser-column-head,.fundraiser-option{grid-template-columns:16px minmax(80px,1fr) minmax(55px,.5fr) minmax(75px,.65fr) minmax(58px,.5fr);gap:4px;font-size:.77rem}}
+    .overview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .overview-panel{min-width:0;background:#fff;border:1px solid var(--line);border-radius:9px;padding:12px}
+    .overview-panel h3{font-size:1rem;margin:0 0 7px}
+    .overview-panel .overview-kicker{font-size:.76rem;color:var(--muted)}
+    .overview-latest-title{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}
+    .overview-latest-title small,.overview-empty{color:var(--muted);font-size:.78rem;line-height:1.4}
+    .overview-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+    .overview-kpis>div{display:grid;gap:3px;border-top:1px solid var(--line);padding:7px 0}
+    .overview-kpis span{font-size:.75rem;color:var(--muted)}
+    .overview-kpis strong{font-size:1.28rem;color:#103a66}
+    .overview-list>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0;border-bottom:1px solid #e7edf1;font-size:.86rem}
+    .overview-list>div strong{white-space:nowrap}
+    .overview-history{overflow:auto}.overview-history table{width:100%;min-width:0;font-size:.83rem}.overview-history th,.overview-history td{padding:5px;text-align:right;white-space:nowrap}.overview-history th:first-child,.overview-history td:first-child{text-align:left}
+    .overview-link{display:inline-block;margin:8px 10px 0 0;color:#103a66;background:none;border:0;padding:0;font:inherit;font-size:.82rem;font-weight:750;text-decoration:underline;cursor:pointer}
+    .overview-wide{grid-column:1/-1}
+    @media(max-width:850px){.overview-grid{grid-template-columns:1fr}.overview-kpis strong{font-size:1rem}}
 </style>
 <div class="analytics-root">
   <div class="analytics-workspace-intro">
@@ -369,9 +385,10 @@
     </div>
     <div id="scope-note" class="scope-note"></div>
 
-    <details class="season-mix-legend"><summary>Season mix key (M / J / A / D)</summary><p>M = March · J = June · A = August · D = December. The number after each letter is the number of airings in that pledge season. Example: <strong>[M-0, J-0, A-1, D-0]</strong> = one August airing and none in March, June, or December.</p></details>
+    <section id="analytics-overview" class="hidden" aria-label="Analytics overview"></section>
+    <details id="season-mix-key" class="season-mix-legend"><summary>Season mix key (M / J / A / D)</summary><p>M = March · J = June · A = August · D = December. The number after each letter is the number of airings in that pledge season. Example: <strong>[M-0, J-0, A-1, D-0]</strong> = one August airing and none in March, June, or December.</p></details>
 
-    <div class="layout">
+    <div id="analysis-result-layout" class="layout">
       <section class="detail">
         <div class="dhead">
           <h2 id="dt">Program performance</h2>
