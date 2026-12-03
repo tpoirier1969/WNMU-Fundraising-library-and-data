@@ -58,3 +58,8 @@
 @media(max-width:1100px){.unified-module-header .topbar-actions,.unified-module-header .premium-actions,.unified-module-header .report-top-actions{flex:1 1 100%;justify-content:flex-start}}
 @media(max-width:760px){.unified-module-header .module-nav{flex:1 1 100%;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}.unified-module-header .module-nav .workspace-tab,.unified-module-header .module-nav .standalone-nav-link{width:100%}.unified-module-header .topbar-actions button,.unified-module-header .topbar-actions .role-chip{width:auto}.report-shell .unified-module-header,.premium-shell .unified-module-header{margin:8px 10px 0}.premium-shell .premium-main,.report-shell .report-main,.premium-shell .standalone-nav-shell,.report-shell .standalone-nav-shell{width:calc(100% - 20px)}}
 @media print{.report-shell .unified-module-header,.premium-shell .unified-module-header,.standalone-workspace-title{display:none!important}.report-shell .report-main,.premium-shell .premium-main{width:100%;max-width:none;padding:0;margin:0}}
+
+/* Center navigation groups, not individual filter controls or account actions. */
+.unified-module-header .module-nav{justify-content:center!important}
+#workspace-secondary-navigation .workspace-subnav,.report-shell .standalone-nav-subrow,.premium-shell .standalone-nav-subrow,.analytics-root .analysis-categories,.analytics-root .analysis-views,.fc-shell .fc-view-nav,.premium-shell .premium-view-nav{justify-content:center!important}
+.fc-topic-linked-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.fc-topic-linked-actions a{font-size:.82rem;text-decoration:none}
