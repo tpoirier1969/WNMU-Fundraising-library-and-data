@@ -1950,7 +1950,7 @@ function outlierSummary(values = []) {
       const name = (item.season + ' ' + item.year);
       const dates = item.start && item.end ? item.start + ' – ' + item.end : '';
       const detail = item.title && lookupKey(item.title) !== lookupKey(name) ? item.title + (dates ? ' · ' + dates : '') : dates;
-      const hours = item.minutes == null ? '—' : (item.missing ? '≥ ' : '') + (item.minutes / 60).toLocaleString(undefined,{maximumFractionDigits:1}) + ' h';
+      const hours = item.minutes == null ? '—' : (item.missing ? '≥ ' : '') + (item.minutes / 60).toLocaleString(undefined,{minimumFractionDigits:1,maximumFractionDigits:1}) + ' h';
       const income = item.income == null ? '—' : formatMoney(item.income);
       return heading + '<label class="topic-option fundraiser-option"><input type="checkbox" value="' + escapeHtml(item.key) + '"' + (chosen.has(item.key) ? ' checked' : '') + '><span class="fundraiser-option-name">' + escapeHtml(name) + (detail ? '<small>' + escapeHtml(detail) + '</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.hourSource + (item.missing ? '; ' + item.missing + ' duration(s) missing' : '')) + '">' + escapeHtml(hours) + (item.hourSource.startsWith('Imported') ? '<small>Reported only</small>' : '') + '</span><span class="fundraiser-option-number" title="' + escapeHtml(item.incomeSource) + '">' + escapeHtml(income) + (item.broadcastOnly ? '<small>Broadcast only</small>' : '') + '</span></label>';
     }).join('');
