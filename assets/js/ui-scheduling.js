@@ -699,6 +699,58 @@
     return true;
   }
 
+  // Keep topic cards in their original reading order while letting shorter
+  // columns accept the next card without waiting for the tallest card.
+  let scheduleAdvisorMasonryObserver = null;
+  let scheduleAdvisorMasonryFrame = 0;
+
+  function clearScheduleAdvisorMasonry() {
+    scheduleAdvisorMasonryObserver?.disconnect();
+    scheduleAdvisorMasonryObserver = null;
+    if (scheduleAdvisorMasonryFrame) window.cancelAnimationFrame(scheduleAdvisorMasonryFrame);
+    scheduleAdvisorMasonryFrame = 0;
+  }
+
+  function layoutScheduleAdvisorMasonry(host) {
+    if (!host || !host.isConnected || !host.getBoundingClientRect().width) return;
+    host.querySelectorAll('.schedule-advisor-topics').forEach(grid=>{
+      const cards = [...grid.children].filter(node=>node.classList.contains('schedule-advisor-card'));
+      if (cards.length < 2) return;
+      grid.classList.add('schedule-advisor-masonry');
+      const style = window.getComputedStyle(grid);
+      const unit = parseFloat(style.gridAutoRows) || 4;
+      const gap = parseFloat(style.columnGap) || 8;
+      const spans = cards.map(card=>Math.max(1,Math.ceil((card.getBoundingClientRect().height + gap) / unit)));
+      cards.forEach((card,index)=>{
+        const value = 'span '+spans[index];
+        if (card.style.gridRowEnd !== value) card.style.gridRowEnd = value;
+      });
+    });
+  }
+
+  function setupScheduleAdvisorMasonry() {
+    clearScheduleAdvisorMasonry();
+    const host = document.getElementById('schedule-placeholder-controls');
+    if (!host || typeof ResizeObserver !== 'function') return;
+    const grids = [...host.querySelectorAll('.schedule-advisor-topics')].filter(grid=>grid.children.length>1);
+    if (!grids.length) return;
+    const queue = ()=>{
+      if (scheduleAdvisorMasonryFrame) return;
+      scheduleAdvisorMasonryFrame = window.requestAnimationFrame(()=>{
+        scheduleAdvisorMasonryFrame = 0;
+        layoutScheduleAdvisorMasonry(host);
+      });
+    };
+    scheduleAdvisorMasonryObserver = new ResizeObserver(queue);
+    grids.forEach(grid=>{
+      scheduleAdvisorMasonryObserver.observe(grid);
+      [...grid.children].filter(card=>card.classList.contains('schedule-advisor-card')).forEach(card=>scheduleAdvisorMasonryObserver.observe(card));
+    });
+    // The first layout is synchronous when the picker is already visible.
+    layoutScheduleAdvisorMasonry(host);
+    queue();
+  }
+
   function bindScheduleAdvisorTopicButtons() {
     const host = document.getElementById('schedule-placeholder-controls');
     if (!host) return;
@@ -4229,11 +4281,13 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.scheduleProgramModal?.classList.remove('hidden');
     els.scheduleProgramBackdrop?.classList.remove('hidden');
     document.body.classList.add('modal-open');
+    setupScheduleAdvisorMasonry();
     window.requestAnimationFrame(keepScheduleModalInViewport);
     window.setTimeout(() => { if (els.scheduleProgramSearch && !els.scheduleProgramSearch.disabled) { els.scheduleProgramSearch.focus(); els.scheduleProgramSearch.select?.(); } }, 0);
   }
 
   function closeScheduleModal() {
+    clearScheduleAdvisorMasonry();
     els.scheduleProgramModal?.classList.add('hidden');
     els.scheduleProgramBackdrop?.classList.add('hidden');
     document.body.classList.remove('modal-open');
@@ -5472,6 +5526,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       + renderPlaceholderControls(currentPlacement, editable)
       + renderRegularScheduleControls(currentPlacement, editable);
     host.querySelectorAll('details[data-advisor-report-topic]').forEach(node=>{if (expanded.has(node.dataset.advisorReportTopic)) node.open = true;});
+    setupScheduleAdvisorMasonry();
   }
 
   function placementHasConfirmedImportedResult(placement = {}) {
