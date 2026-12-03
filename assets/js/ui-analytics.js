@@ -91,7 +91,7 @@
     season: el('season'), yearPicker: el('year-picker'), yearSummary: el('year-summary'), yearOptions: el('year-options'), search: el('search'), evidence: el('evidence'), topicPicker: el('topic-picker'), topicSummary: el('topic-summary'), topicOptions: el('topic-options'), secondaryTopic: el('secondary-topic'), rightsScope: el('rights-scope'), reload: el('reload'), scopeNote: el('scope-note'),
     requiredFilters: el('required-filters'), commonFilters: el('common-filters'), refineFilters: el('refine-filters'), moreFilters: el('more-filters'), moreFilterSummary: el('more-filter-summary'), requiredFilterCard: el('required-filter-card'), requiredFilterStatus: el('required-filter-status'), requiredFilterNote: el('required-filter-note'), refineFilterNote: el('refine-filter-note'), filterBank: el('filter-bank'),
     advDistributor: el('adv-distributor'), advMetric: el('adv-metric'), advLive: el('adv-live'), advDaypart: el('adv-daypart'), advWeekpart: el('adv-weekpart'), advDuration: el('adv-duration'),
-    categories: el('analysis-categories'), cards: el('cards'), detail: root?.querySelector('.detail'), detailTitle: el('dt'), detailSummary: el('ds'), stats: el('stats'), chartTitle: el('ct'), chartNote: el('cn'),
+    overview: el('analytics-overview'), resultLayout: el('analysis-result-layout'), legend: el('season-mix-key'), categories: el('analysis-categories'), cards: el('cards'), detail: root?.querySelector('.detail'), detailTitle: el('dt'), detailSummary: el('ds'), stats: el('stats'), chartTitle: el('ct'), chartNote: el('cn'),
     chart: el('chart'), read: el('read'), tableTitle: el('tt'), tableNote: el('tn'), table: el('table'),
     trendModal: el('trend-modal'), trendTitle: el('trend-title'), trendSubtitle: el('trend-subtitle'), trendBody: el('trend-body'), trendClose: el('trend-close'),
     programModal: el('program-modal'), programModalTitle: el('program-modal-title'), programModalSubtitle: el('program-modal-subtitle'), programModalBody: el('program-modal-body'), programModalClose: el('program-modal-close')
@@ -1934,7 +1934,7 @@ function outlierSummary(values = []) {
   }
 
   function visibleFundraisers() {
-    const useSeason = (QUESTIONS[state.question] || QUESTIONS.programs).useSeason !== false;
+    const useSeason = state.overview || (QUESTIONS[state.question] || QUESTIONS.programs).useSeason !== false;
     return state.fundraiserOptions.filter(item => !useSeason || state.season === 'all' || item.season === state.season);
   }
 
@@ -2178,8 +2178,7 @@ function outlierSummary(values = []) {
       .sort((a, b) => b.broadcasts - a.broadcasts || a.title.localeCompare(b.title));
   }
 
-  function historyRowsBase() {
-    const rows = filteredRecordsFor('history');
+  function historyRowsBase(rows = filteredRecordsFor('history')) {
     const out = [];
     groupBy(rows, (record) => programIdentityKey(record)).forEach((records, key) => {
       const title = groupDisplayTitle(records, key);
@@ -2740,7 +2739,8 @@ function outlierSummary(values = []) {
   }
 
   function placeFilterControls() {
-    const plan = FILTER_PLANS[state.question] || FILTER_PLANS.programs;
+    const plan = state.overview ? {required:[],refine:['season','year']} : (FILTER_PLANS[state.question] || FILTER_PLANS.programs);
+    root.querySelector('.setup-details')?.classList.toggle('hidden', state.overview);
     [...root.querySelectorAll('[data-filter-key]')].forEach((node) => dom.filterBank?.appendChild(node));
     const required = plan.required || [];
     const common = ['season', 'year', 'topic', 'metric'];
@@ -2954,7 +2954,7 @@ function outlierSummary(values = []) {
   }
 
   function updateFilterState() {
-    const question = QUESTIONS[state.question] || QUESTIONS.programs;
+    const question = state.overview ? QUESTIONS.seasonOverview : (QUESTIONS[state.question] || QUESTIONS.programs);
     updateMetricLabels();
     const liveComparison = state.question === 'live';
     dom.season.disabled = question.useSeason === false;
@@ -2968,6 +2968,10 @@ function outlierSummary(values = []) {
     dom.evidence.disabled = question.useEvidence === false || question.hideWeakStats === true;
     placeFilterControls();
     renderFundraiserOptions();
+    if (state.overview) {
+      dom.scopeNote.textContent = 'Overview uses the selected fundraisers and season. Content filters are retained for detailed analyses; program trends and rest periods use full history.';
+      return;
+    }
     if (state.question === 'seasonOverview') {
       const seasonScope = state.season === 'all' ? 'All four pledge seasons are included.' : `Only ${state.season} fundraisers are included.`;
       setScopeNote(`${seasonOverviewModeText()} ${seasonScope} Fundraiser selections change which drives are compared without forcing content-level mode.`);
@@ -2978,13 +2982,58 @@ function outlierSummary(values = []) {
     setScopeNote(`${issues.length ? 'Exploratory result: ' + issues.join('; ') + '. ' : ''}${caution ? 'All seasons combines potentially different seasonal behavior. ' : ''}${currentRightsOnly() ? 'Broadcast-rights filtering is active.' : ''}`.trim());
   }
 
+  function overviewHours(item) {
+    return item.minutes == null ? '—' : (item.missing ? '≥ ' : '') + (item.minutes / 60).toFixed(1) + ' h';
+  }
+
+  function overviewRate(item) {
+    return item.minutes > 0 && item.income != null && !item.missing && !item.hourSource.startsWith('Imported') ? formatMoney(item.income * 60 / item.minutes) + '/hr' : '—';
+  }
+
+  function renderOverview() {
+    const selected = visibleFundraisers().filter(item => !Array.isArray(state.yearFilters) || state.yearFilters.includes(item.key));
+    const drives = selected.filter(item => item.income != null && (item.imported.length || item.total || item.income > 0))
+      .sort((a,b) => (b.year - a.year) || (SEASONS.indexOf(b.season) - SEASONS.indexOf(a.season)) || String(b.start).localeCompare(String(a.start)));
+    const latest = drives[0];
+    const label = item => item.season + ' ' + item.year;
+    const scope = new Set(selected.map(item => item.key));
+    const programRows = [...groupBy(state.records.filter(r => scope.has(r.filterDriveKey) && !r.isNonSpecific), programIdentityKey)]
+      .map(([key,rows]) => summarizeGroup(groupDisplayTitle(rows,key),rows))
+      .filter(row => !row.weak).sort((a,b) => b.median - a.median || b.dollars - a.dollars).slice(0,3);
+    const topicRows = [...groupBy(state.scheduleRecords.filter(r => scope.has(r.filterDriveKey) && !r.isNonSpecific), r => r.topic)]
+      .map(([title,rows]) => fundraiserBalancedRateSummary(title,rows))
+      .filter(row => !row.weak).sort((a,b) => b.medianRate - a.medianRate || b.averageRate - a.averageRate).slice(0,3);
+    const history = historyRowsBase(state.records.filter(r => !r.isNonSpecific));
+    const declining = history.filter(row => !row.weak && row.firstChange < 0).sort((a,b) => a.firstChange - b.firstChange).slice(0,3);
+    const returns = history.filter(row => !row.weak && row.pauseYears >= LONG_PAUSE_YEARS).sort((a,b) => b.pauseYears - a.pauseYears || b.last.total - a.last.total).slice(0,3);
+    const today = localDateKey(new Date());
+    const upcoming = state.schedules.filter(s => text(s.startDate) >= today && text(s.startDate)).slice().sort((a,b) => String(a.startDate).localeCompare(String(b.startDate)))[0];
+    const admin = Boolean(App.auth?.canEdit?.());
+    const link = (url,label) => '<a class="overview-link" target="_blank" rel="noopener" href="' + escapeHtml(url) + '">' + escapeHtml(label) + '</a>';
+    const button = (id,label) => '<button class="overview-link" type="button" data-overview-question="' + id + '">' + escapeHtml(label) + '</button>';
+    const card = (title, rows, value, action) => '<section class="overview-panel"><h3>' + escapeHtml(title) + '</h3>' + (rows.length ? '<div class="overview-list">' + rows.map(row => '<div><span>' + escapeHtml(row.title) + '</span><strong>' + escapeHtml(value(row)) + '</strong></div>').join('') + '</div>' : '<p class="overview-empty">Insufficient qualifying history.</p>') + action + '</section>';
+    const prior = latest && drives.find(item => item.key !== latest.key && item.season === latest.season);
+    const latestReport = latest?.schedule?.id && admin ? link('reports.html?report=fundraiser&fundraiser=' + encodeURIComponent(latest.schedule.id),'Performance report') : '';
+    const latestHtml = latest ? '<div class="overview-latest-title"><h3>' + escapeHtml(label(latest)) + '</h3><small>' + escapeHtml(latest.start && latest.end ? latest.start + ' – ' + latest.end : 'Recorded history') + (latest.end && latest.end >= today ? ' · In progress / provisional' : '') + '</small></div><div class="overview-kpis"><div><span>Recorded income</span><strong>' + escapeHtml(formatMoney(latest.income)) + '</strong></div><div><span>Pledge hours</span><strong>' + escapeHtml(overviewHours(latest)) + '</strong></div><div><span>$/hr raised</span><strong>' + escapeHtml(overviewRate(latest)) + '</strong></div></div>' + (latest.broadcastOnly ? '<p class="overview-empty">Broadcast income only; no unique saved schedule.</p>' : '') + (prior ? '<p class="overview-empty">Previous selected ' + escapeHtml(latest.season) + ': ' + escapeHtml(label(prior)) + ' · ' + escapeHtml(formatMoney(prior.income)) + ' · ' + escapeHtml(overviewHours(prior)) + ' · ' + escapeHtml(overviewRate(prior)) + '</p>' : '') + latestReport : '<p class="overview-empty">No recorded fundraisers match the selection.</p>';
+    dom.overview.innerHTML = '<div class="overview-grid"><section class="overview-panel"><h3 class="overview-kicker">Most recent selected fundraiser</h3>' + latestHtml + '</section><section class="overview-panel"><h3>Recent recorded fundraisers</h3>' + (drives.length ? '<div class="overview-history"><table><thead><tr><th>Fundraiser</th><th>Hours</th><th>Income</th><th>$/hr</th></tr></thead><tbody>' + drives.slice(0,6).map(item => '<tr><td>' + escapeHtml(label(item)) + (item.broadcastOnly ? ' *' : '') + '</td><td>' + escapeHtml(overviewHours(item)) + '</td><td>' + escapeHtml(formatMoney(item.income)) + '</td><td>' + escapeHtml(overviewRate(item)) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="overview-empty">No recorded results.</p>') + '<p class="overview-empty">* Broadcast only. Recorded income may omit untracked channels; incomplete hours do not produce a rate.</p>' + button('seasonOverview','Season history') + (admin ? link('reports.html?report=historical','Historical report') : '') + '</section>' + card('Strong programs · median $/airing',programRows,row => formatMoney(row.median),button('programs','Program performance')) + card('Strong topics · median fundraiser $/hr',topicRows,row => formatMoney(row.medianRate),button('topics','Topic rankings')) + card('Declining programs · first to latest',declining,row => formatPercent(row.firstChange),button('history','Declining programs')) + card('Programs returning after a rest',returns,row => row.pauseYears.toFixed(1) + ' yr gap',button('comeback','Rest & repeats')) + '<section class="overview-panel overview-wide"><h3>Upcoming fundraiser</h3>' + (upcoming ? '<div class="overview-list"><div><span>' + escapeHtml(upcoming.title || 'Upcoming fundraiser') + '</span><strong>' + escapeHtml(upcoming.startDate) + '</strong></div></div>' : '<p class="overview-empty">No future fundraiser is saved.</p>') + '<a class="overview-link" href="?workspace=scheduling">Open Scheduler</a>' + (admin ? link('programming-strategy.html','Programming strategy report') : '') + '</section></div>';
+  }
+
   function render() {
     state.trendRows.clear();
     state.groupDetailRows.clear();
     updateFilterState();
+    dom.overview?.classList.toggle('hidden', !state.overview);
+    dom.resultLayout?.classList.toggle('hidden', state.overview);
+    dom.legend?.classList.toggle('hidden', state.overview);
+    if (state.overview) {
+      dom.categories.innerHTML = '<button type="button" class="analysis-category active" data-overview-tab aria-pressed="true">Overview</button>' + ANALYSIS_GROUPS.map(item => '<button type="button" class="analysis-category" data-analysis-group="' + item.id + '" aria-pressed="false">' + escapeHtml(item.label) + '</button>').join('');
+      dom.cards.classList.add('hidden');
+      renderOverview();
+      return;
+    }
     const group = ANALYSIS_GROUPS.find((item) => item.views.some(([id]) => id === state.question)) || ANALYSIS_GROUPS[0];
     lastViewByGroup.set(group.id, state.question);
-    dom.categories.innerHTML = ANALYSIS_GROUPS.map((item) => `<button type="button" class="analysis-category ${item.id === group.id ? 'active' : ''}" data-analysis-group="${item.id}" aria-pressed="${item.id === group.id}">${escapeHtml(item.label)}</button>`).join('');
+    dom.categories.innerHTML = '<button type="button" class="analysis-category" data-overview-tab aria-pressed="false">Overview</button>' + ANALYSIS_GROUPS.map((item) => `<button type="button" class="analysis-category ${item.id === group.id ? 'active' : ''}" data-analysis-group="${item.id}" aria-pressed="${item.id === group.id}">${escapeHtml(item.label)}</button>`).join('');
     dom.cards.innerHTML = group.views.map(([id, label]) => `<button type="button" class="analysis-view ${id === state.question ? 'active' : ''}" data-question="${id}" aria-pressed="${id === state.question}">${escapeHtml(label)}</button>`).join('');
     dom.cards.classList.toggle('hidden', group.views.length === 1);
     const selected = QUESTIONS[state.question] || QUESTIONS.programs;
@@ -3373,13 +3422,24 @@ function outlierSummary(values = []) {
 
   function bindEvents() {
     function chooseQuestion(id) {
-      if (!QUESTIONS[id] || id === state.question) return;
+      if (!QUESTIONS[id] || (id === state.question && !state.overview)) return;
+      state.overview = false;
       state.question = id;
       state.tableSort = { question: id, index: null, direction: 'asc' };
       if (dom.moreFilters) dom.moreFilters.open = false;
       render();
     }
+    dom.overview?.addEventListener('click', event => {
+      const button = event.target.closest('[data-overview-question]');
+      if (button) chooseQuestion(button.dataset.overviewQuestion);
+    });
     dom.categories.addEventListener('click', (event) => {
+      if (event.target.closest('[data-overview-tab]')) {
+        state.overview = true;
+        render();
+        dom.categories.querySelector('[data-overview-tab]')?.focus();
+        return;
+      }
       const button = event.target.closest('[data-analysis-group]');
       const group = ANALYSIS_GROUPS.find((item) => item.id === button?.dataset.analysisGroup);
       if (!group) return;
@@ -3456,7 +3516,10 @@ function outlierSummary(values = []) {
   async function ensureReady(options = {}) {
     await mountAnalyticsWorkspace();
     const wantsCohort = Boolean(options.cohort);
+    const changesOverview = typeof options.overview === 'boolean';
+    if (changesOverview) state.overview = options.overview;
     if (wantsCohort) {
+      state.overview = false;
       state.cohort = readAnalyticsCohort();
       if (state.cohort?.keySet) {
         state.question = 'programs';
@@ -3464,7 +3527,7 @@ function outlierSummary(values = []) {
       }
     }
     if (loaded && !options.force) {
-      if (wantsCohort) {
+      if (wantsCohort || changesOverview) {
         rebuildFilterOptions();
         render();
       }
