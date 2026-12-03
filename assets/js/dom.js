@@ -251,8 +251,12 @@
 
   function setNotice(text, type = '') {
     if (!els.configStatus) return;
-    els.configStatus.textContent = text;
+    const diagnostic = !type && /^(Loaded\s+[\d,]+\s+(?:active titles|source rows)|Connected\. Probing|Checking configuration)/i.test(String(text || ''));
+    const systemStatus = document.getElementById('data-system-status');
+    if (systemStatus && diagnostic) systemStatus.textContent = text;
+    els.configStatus.textContent = diagnostic ? '' : text;
     els.configStatus.className = 'status-line';
+    if (diagnostic || !text) els.configStatus.classList.add('hidden');
     if (type) els.configStatus.classList.add(type);
   }
 
