@@ -7,6 +7,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/pledge-icon-32.png">
   <link rel="stylesheet" href="assets/premium-analytics.css?v=0.22.293">
   <link rel="stylesheet" href="assets/standalone-navigation.css?v=0.22.286">
+  <link rel="stylesheet" href="assets/analytics-shared.css?v=0.22.294">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="config.js"></script>
@@ -36,11 +37,12 @@
   <div id="premium-access-gate" class="report-access-gate hidden"></div>
   <div id="premium-app" class="premium-shell hidden">
     <header class="premium-topbar">
-      <div class="premium-brand"><img src="assets/WNMU-TV-logo-head2019.png" alt="WNMU-TV PBS logo"><div><h1>Premium Analytics</h1><p>Exact premium packages, costs, category patterns, and program/topic relationships</p></div></div>
+      <div class="premium-brand"><img src="assets/WNMU-TV-logo-head2019.png" alt="WNMU-TV PBS logo"><div><h1>WNMU Pledge Program Library</h1></div></div>
       <div class="premium-actions"><a class="premium-button" href="premium-report.html" target="_blank" rel="noopener">View premium report</a><span id="premium-role" class="premium-role">Checking access…</span></div>
     </header>
     <div data-standalone-navigation data-active="premium" data-extras="reports,strategy,premium,premium-report"></div>
     <main class="premium-main">
+      <div class="premium-workspace-intro"><h2>Premium Analytics</h2></div>
       <nav class="premium-view-nav" aria-label="Premium analytics views"><button type="button" data-premium-view="economics" aria-pressed="false">Economics</button><button type="button" data-premium-view="performance" aria-pressed="false">Performance</button><button type="button" data-premium-view="relationships" aria-pressed="false">Programming Relationships</button><button type="button" data-premium-view="impact" aria-pressed="false">Impact</button><button type="button" data-premium-view="data" aria-pressed="false">Data Management</button></nav>
       <section class="premium-toolbar premium-scope">        <label class="premium-field"><span>View</span><select id="premium-fundraiser-filter"><option value="all">All imported fundraisers</option></select></label>
         <div id="premium-status" class="premium-status">Checking administrator access…</div></section>
