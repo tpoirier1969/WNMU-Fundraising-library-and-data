@@ -35,10 +35,8 @@
   function packageMetric(row = {}, metric = 'workhorse') {
     if (metric === 'net') return netAfterPremium(row);
     if (metric === 'pledges') return number(row.pledgeCount);
-    if (metric === 'average') return number(row.averagePledge) || (number(row.pledgeCount) ? number(row.pledgedDollars) / number(row.pledgeCount) : 0);
-    if (metric === 'costPercent') return Number.isFinite(Number(row.costPercentOfPledged))
-      ? Number(row.costPercentOfPledged)
-      : (number(row.pledgedDollars) ? premiumCost(row) / number(row.pledgedDollars) : 0);
+    if (metric === 'average') return number(row.pledgeCount) > 0 ? number(row.pledgedDollars) / number(row.pledgeCount) : null;
+    if (metric === 'costPercent') return number(row.pledgedDollars) > 0 ? premiumCost(row) / number(row.pledgedDollars) : null;
     if (metric === 'pledged') return number(row.pledgedDollars);
     if (metric === 'cost') return premiumCost(row);
     return number(row.workhorseScore);
@@ -74,7 +72,7 @@
       const all = workhorseLeaders(enriched, Math.max(enriched.length, limit));
       return (direction === 'bottom' ? [...all].reverse() : all).slice(0, limit);
     }
-    const sorted = [...enriched].sort((a, b) => {
+    const sorted = enriched.filter(row => packageMetric(row, metric) != null && Number.isFinite(packageMetric(row, metric))).sort((a, b) => {
       const delta = packageMetric(b, metric) - packageMetric(a, metric);
       return direction === 'bottom' ? -delta : delta;
     });
