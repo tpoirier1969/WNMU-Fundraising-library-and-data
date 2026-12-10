@@ -1204,7 +1204,7 @@
         <div><span>Pledges / hour</span><strong>${escapeHtml(count(pledgeRateForAnalysis(analysis), 2))}</strong></div>
         <div><span>$ / pledge</span><strong>${escapeHtml(money(A.dollarsPerPledge(analysis.broadcastDollars, analysis.pledges)))}</strong></div>
         <div><span>Online $</span><strong>${analysis.onlineTracked ? escapeHtml(money(analysis.onlineDollars)) : 'Not tracked'}</strong></div>
-        <div><span>Mail $</span><strong>${analysis.mailTracked ? escapeHtml(money(analysis.mailDollars)) : 'Not tracked'}</strong></div>
+        <div><span>Mail $</span><strong>${analysis.mailTracked ? escapeHtml(money(analysis.mailDollars)) : 'N/A'}</strong></div>
       </section>`;
   }
 
@@ -2460,6 +2460,33 @@
     if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
     closePreflightAiringReview();await loadData();renderPreflightReport();setStatus('Channel tracking corrected. No financial amounts changed.');
   }
+  async function saveStaleZeroLink(repair) {
+    const {data:latest,error}=await state.client.from('pledge_fundraiser_schedules').select('*').eq('id',repair.scheduleId).maybeSingle();
+    if(error)throw error;
+    if(!latest)throw Error('Fundraiser not found.');
+    const data=latest.schedule_data||{}, placements=Array.isArray(data.placements)?data.placements:[];
+    const matches=placements.filter(p=>String(p.sourceAiringHash||p.source_airing_hash||'')===repair.rowHash&&(!repair.placementId||String(p.id)===String(repair.placementId))&&String(p.dateKey)===String(repair.dateKey)&&Number(p.startMinutes)===Number(repair.startMinutes)&&String(p.programId||p.program_id||'')===repair.programId);
+    if(matches.length!==1)throw Error('The airing changed or is ambiguous. Refresh checks.');
+    const p=matches[0];
+    const raw=await fetchAll('pledge_program_airings_v2','*','air_date');
+    if(raw.some(row=>String(row.row_hash||'')===repair.rowHash&&(Number(row.dollars??row.contribution_amount??0)!==0||Number(row.pledge_count||0)!==0)))throw Error('The old source has nonzero results. Review manually.');
+    const schedule=A.normalizeSchedule(latest);
+    const normalized=schedule.placements.find(x=>String(x.sourceAiringHash||x.source_airing_hash||'')===repair.rowHash&&String(x.id||'')===String(p.id||'')&&String(x.dateKey)===String(p.dateKey)&&Number(x.startMinutes)===Number(p.startMinutes));
+    const current=A.canonicalizeImportedAirings(raw);
+    if(current.some(row=>String(row.row_hash||'')===repair.rowHash))throw Error('The source is no longer stale. Refresh checks.');
+    const resolution=A.staleZeroResolution(schedule,normalized,current,state.indexes);
+    if(!resolution||resolution.kind!==repair.zeroFix)throw Error('A safe zero repair is no longer available. Review the source and calendar.');
+    const now=new Date().toISOString(), nextPlacement={...p,sourceAiringHash:'',source_airing_hash:'',sourceImportBatchId:'',sourceName:'',sourceLabel:'',importedFromReport:false,importedBroadcastDollars:0,importedPledges:0,importedBroadcastPledges:0,resultEvidenceStatus:'missing_report_row',manualResultRecorded:true,manualBroadcastDollars:0,manualPledgeCount:0,manualResultUpdatedAt:now,staleSourceRepair:{previousHash:repair.rowHash,repairedAt:now,method:resolution.kind}};
+    if(resolution.kind==='relink'){
+      const row=resolution.row;
+      Object.assign(nextPlacement,{sourceAiringHash:row.row_hash,sourceImportBatchId:row.import_batch_id||'',sourceName:row.source_file_name||'',sourceLabel:'Imported report',importedFromReport:true,resultEvidenceStatus:'confirmed_report_row',manualResultRecorded:false,manualResultUpdatedAt:''});
+    }
+    const next={...data,placements:placements.map(x=>x===p?nextPlacement:x)};
+    const result=await state.client.from('pledge_fundraiser_schedules').update({schedule_data:next,updated_at:now}).eq('id',latest.id).eq('updated_at',latest.updated_at).select('id');
+    if(result.error)throw result.error;
+    if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
+    closePreflightAiringReview();await loadData();renderPreflightReport();setStatus(resolution.kind==='relink'?'Reconnected to the current zero-dollar report row.':'Stale link removed; confirmed manual zero saved. No report totals changed.');
+  }
   async function savePreflightManualResult(repair,dollars,pledges) {
     if(!Number.isFinite(dollars)||dollars<0||!Number.isInteger(pledges)||pledges<0)throw Error('Enter nonnegative dollars and a whole number of pledges.');
     const {data:latest,error}=await state.client.from('pledge_fundraiser_schedules').select('*').eq('id',repair.scheduleId).maybeSingle();
@@ -2492,14 +2519,14 @@
       'duplicate-review':'These are the separate saved records sharing the date range. Compare their contents and retain the authoritative record using the Scheduler. No automatic deletion or merge is performed.',
       'manual-result':'Enter the confirmed Broadcast result for this exact airing. Use Confirm $0 only if you have verified that no donations were received.',
       'duration-review':'Correct the program runtime in the Library or the actual airing length in the Scheduler. Do not estimate an unknown duration.',
-      'stale-link':'Open the exact scheduled airing and review its imported-result recovery options. A missing source hash is not proof of a zero-dollar airing.',
+      'stale-link':'Use the one-click zero repair for verified zero results; nonzero or conflicting source results need individual review.',
       'import-review':'Open the imported-row match review and select the correct Library record. Do not merge distinct titles based on a shared series code.',
       'channel-tracking':'Choose whether this channel was actually tracked for this fundraiser. The existing $0 amount is unchanged.'
     };
     const channel=repair.type==='channel-tracking'&&schedules.length===1;
     const manual=repair.type==='manual-result'&&schedules.length===1;
     const modal=document.createElement('div');modal.id='preflight-airing-review';modal.className='preflight-program-editor-backdrop';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">Not tracked</button>':'')+(manual?'<button type="button" class="report-button primary" data-manual-zero>Confirm $0</button> <label>Broadcast $ <input type="number" min="0" step="0.01" data-manual-dollars style="width:100px"></label> <label>Pledges <input type="number" min="0" step="1" data-manual-pledges style="width:80px"></label> <button type="button" class="report-button" data-manual-save>Save confirmed result</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">N/A — not tracked</button>':'')+(manual?'<button type="button" class="report-button primary" data-manual-zero>Confirm $0</button> <label>Broadcast $ <input type="number" min="0" step="0.01" data-manual-dollars style="width:100px"></label> <label>Pledges <input type="number" min="0" step="1" data-manual-pledges style="width:80px"></label> <button type="button" class="report-button" data-manual-save>Save confirmed result</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
@@ -2540,6 +2567,14 @@
     if (!output || output.dataset.preflightEditorBound === 'true') return;
     output.dataset.preflightEditorBound = 'true';
     output.addEventListener('click', (event) => {
+      const zeroRepair=event.target?.closest?.('[data-preflight-stale-zero]');
+      if(zeroRepair){
+        const item=preflightRepairItems.get(zeroRepair.dataset.preflightStaleZero);
+        if(!item?.repair?.zeroFix)return;
+        zeroRepair.disabled=true;
+        void saveStaleZeroLink(item.repair).catch(error=>setStatus(error.message||String(error),'warn')).finally(()=>{zeroRepair.disabled=false;});
+        return;
+      }
       const checkRepair=event.target?.closest?.('[data-preflight-check-repair]');
       if(checkRepair){const item=preflightRepairItems.get(checkRepair.dataset.preflightCheckRepair);if(item)openPreflightCheckRepair(item);return;}
       const rowReview=event.target?.closest?.('[data-preflight-airing-review]');
@@ -2618,8 +2653,9 @@
       const repairMarkup = repair?.type === 'create-missing-schedule' && repair.startDate
         ? `<button type="button" class="report-button preflight-repair-button" data-preflight-repair-start="${escapeHtml(repair.startDate)}" data-preflight-repair-end="${escapeHtml(repair.endDate || repair.startDate)}">Preview schedule repair</button>`
         : repair?.type ? '<button type="button" class="report-button preflight-repair-button" data-preflight-check-repair="'+escapeHtml(String(preflightRepairKeys.get(item)||''))+'">Resolve finding</button>' : '';
+      const zeroMarkup=repair?.type==='stale-link'&&repair.zeroFix?'<button type="button" class="report-button primary preflight-repair-button" data-preflight-stale-zero="'+escapeHtml(String(preflightRepairKeys.get(item)||''))+'">'+(repair.zeroFix==='relink'?'Relink $0 result':'Confirm $0 and clear stale link')+'</button>':'';
       const reviewMarkup=item.review&&!item.review.regular||item.review?.reviewed ? '<button type="button" class="report-button preflight-repair-button" data-preflight-airing-review="'+escapeHtml(preflightReviewKey(item))+'">'+(item.review.reviewed?'Review decision':'Review result')+'</button>':'';
-      return `<span class="preflight-detail-line">${titleMarkup}${tags}${detail ? `<span class="preflight-detail-copy">${escapeHtml(detail)}</span>` : ''}${repairMarkup}${reviewMarkup}</span>` || '—';
+      return `<span class="preflight-detail-line">${titleMarkup}${tags}${detail ? `<span class="preflight-detail-copy">${escapeHtml(detail)}</span>` : ''}${zeroMarkup}${repairMarkup}${reviewMarkup}</span>` || '—';
     };
     const detailMarkup = details.length
       ? `<details ${check.severity !== 'info' && check.count ? 'open' : ''}><summary>${escapeHtml(count(details.length))} detail${details.length === 1 ? '' : 's'}</summary><ul>${details.map((item) => `<li>${detailItemMarkup(item)}</li>`).join('')}</ul></details>`
