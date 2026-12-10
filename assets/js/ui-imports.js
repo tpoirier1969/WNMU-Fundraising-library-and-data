@@ -53,6 +53,7 @@
   function isImportMatched(row) {
     if (!row || row.match_method === 'ignored') return false;
     if (isNonSpecificRow(row)) return true;
+    if (row.match_method==='approved_unlinked'&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id) return true;
     return Boolean(String(row.program_id || row.pledge_program_id || '').trim());
   }
 
@@ -336,6 +337,7 @@
 
   function getMatchReason(row) {
     if (!row) return '';
+    if (row.match_method === 'approved_unlinked') return 'Reviewed — retain as report-only, outside program performance';
     if (row.match_method === 'manual_library') return 'Matched manually in import review';
     if (row.match_method === 'manual_unlinked') return row.match_reason || 'Library match unlinked manually; choose the correct title';
     if (row.match_method === 'saved_title_rule') return 'Matched from a saved “always equals this” rule';
@@ -1813,6 +1815,25 @@
         if (!deduped.has(row.row_hash)) deduped.set(row.row_hash, row);
       });
       imp().airingsRows = [...deduped.values()];
+      if(state.client && App.data.fetchApprovedReportOnlyRows) {
+        const approved=await App.data.fetchApprovedReportOnlyRows();
+        const byKey=new Map();
+        for(const row of approved) {
+          const key=App.data.importNaturalKey(row);
+          if(!byKey.has(key))byKey.set(key,[]);
+          byKey.get(key).push(row);
+        }
+        for(const row of imp().airingsRows) {
+          if(isNonSpecificRow(row))continue;
+          const prior=byKey.get(App.data.importNaturalKey(row))||[];
+          if(prior.length!==1)continue;
+          if(App.data.reportOnlyEvidenceKey(prior[0])===App.data.reportOnlyEvidenceKey(row)) approveReportOnlyImportRow(row,prior[0].match_reason);
+          else {
+            unlinkImportedMatchRow(row);
+            row.match_reason='A previously reviewed report-only airing has changed. Review the revised source before importing.';
+          }
+        }
+      }
       imp().driveRows = deriveRollups(imp().airingsRows);
       imp().rawAccountingSummaries = buildAccountingSummaryRows();
 
@@ -1822,7 +1843,7 @@
       const missingReportTotals = 0;
       const unreconciledFiles = filesWithReconciliationDifferences();
       if (imp().airingsRows.length) {
-        imp().warnings.unshift(`The importer found ${utils.formatCount(imp().airingsRows.length)} parsed row${imp().airingsRows.length === 1 ? '' : 's'}: ${utils.formatCount(importableRows)} importable matched/non-specific row${importableRows === 1 ? '' : 's'} and ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} that will NOT be written until linked or explicitly marked non-specific.`);
+        imp().warnings.unshift(`The importer found ${utils.formatCount(imp().airingsRows.length)} parsed row${imp().airingsRows.length === 1 ? '' : 's'}: ${utils.formatCount(importableRows)} importable matched/non-specific/report-only row${importableRows === 1 ? '' : 's'} and ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} that will NOT be written until linked, approved as report-only, or explicitly marked non-specific.`);
       }
       renderAll();
       const legacyFiles = imp().fileSummaries.filter((item) => item.detectedFormat === 'legacy_pbs_break_report').length;
@@ -1830,8 +1851,8 @@
       const totalsNote = unreconciledFiles.length
         ? ` Raw CSV totals still show differences for ${utils.formatCount(unreconciledFiles.length)} file${unreconciledFiles.length === 1 ? '' : 's'}.`
         : ' Raw CSV totals reconcile exactly.';
-      setStatus(`Preview ready: ${utils.formatCount(importableRows)} matched/non-specific row${importableRows === 1 ? '' : 's'} can be imported. ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} will not be written.${legacyNote}${totalsNote}`);
-      setResultBanner(`Preview ready: ${utils.formatCount(importableRows)} matched/non-specific row${importableRows === 1 ? '' : 's'} can be imported. ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} will not be written until linked or explicitly marked non-specific.${legacyNote}${totalsNote}`);
+      setStatus(`Preview ready: ${utils.formatCount(importableRows)} matched/non-specific/report-only row${importableRows === 1 ? '' : 's'} can be imported. ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} will not be written.${legacyNote}${totalsNote}`);
+      setResultBanner(`Preview ready: ${utils.formatCount(importableRows)} matched/non-specific/report-only row${importableRows === 1 ? '' : 's'} can be imported. ${utils.formatCount(unmatchedCount)} quarantined row${unmatchedCount === 1 ? '' : 's'} will not be written until linked, approved as report-only, or explicitly marked non-specific.${legacyNote}${totalsNote}`);
     } catch (error) {
       console.error(error);
       const message = error?.message || 'Report analysis failed.';
@@ -2111,8 +2132,8 @@
       return;
     }
     setImportInProgress(true);
-    setStatus(`Importing or reimporting ${utils.formatCount(importableRows.length)} matched/non-specific airing rows to Supabase…`);
-    setResultBanner(`Importing or reimporting ${utils.formatCount(importableRows.length)} matched/non-specific airing rows. ${utils.formatCount(quarantinedCount)} quarantined row${quarantinedCount === 1 ? '' : 's'} will NOT be written${quarantinedDollarTotal > 0 ? ` (${utils.formatMoney(quarantinedDollarTotal)} held out)` : ''}. Existing rows from earlier reports will be updated if dollars or pledges changed, otherwise skipped. Results Import never creates, merges, repairs, or changes fundraiser schedules.`);
+    setStatus(`Importing or reimporting ${utils.formatCount(importableRows.length)} matched/non-specific/report-only airing rows to Supabase…`);
+    setResultBanner(`Importing or reimporting ${utils.formatCount(importableRows.length)} matched/non-specific/report-only airing rows. ${utils.formatCount(quarantinedCount)} quarantined row${quarantinedCount === 1 ? '' : 's'} will NOT be written${quarantinedDollarTotal > 0 ? ` (${utils.formatMoney(quarantinedDollarTotal)} held out)` : ''}. Existing rows from earlier reports will be updated if dollars or pledges changed, otherwise skipped. Results Import never creates, merges, repairs, or changes fundraiser schedules.`);
     try {
       const summary = await App.data.importNormalizedRows({
         airingsRows: importableRows,
@@ -2134,7 +2155,7 @@
         console.warn('Import verification query failed:', verifyError);
       }
       const updatedDuplicateCount = Number(summary.airings.updatedDuplicates || 0) || 0;
-      let success = `Imported/updated ${utils.formatCount(summary.airings.written)} matched/non-specific airing row${summary.airings.written === 1 ? '' : 's'} in Supabase. ${utils.formatCount(updatedDuplicateCount)} existing row${updatedDuplicateCount === 1 ? '' : 's'} matched a prior report and were updated instead of duplicated. ${utils.formatCount(summary.airings.skippedDuplicates || 0)} unchanged duplicate row${(summary.airings.skippedDuplicates || 0) === 1 ? '' : 's'} were skipped automatically. ${utils.formatCount(quarantinedCount)} quarantined row${quarantinedCount === 1 ? '' : 's'} were not written${quarantinedDollarTotal > 0 ? ` (${utils.formatMoney(quarantinedDollarTotal)} held out)` : ''}. Results Import did not create, merge, repair, or change any fundraiser schedule.`;
+      let success = `Imported/updated ${utils.formatCount(summary.airings.written)} matched/non-specific/report-only airing row${summary.airings.written === 1 ? '' : 's'} in Supabase. ${utils.formatCount(updatedDuplicateCount)} existing row${updatedDuplicateCount === 1 ? '' : 's'} matched a prior report and were updated instead of duplicated. ${utils.formatCount(summary.airings.skippedDuplicates || 0)} unchanged duplicate row${(summary.airings.skippedDuplicates || 0) === 1 ? '' : 's'} were skipped automatically. ${utils.formatCount(quarantinedCount)} quarantined row${quarantinedCount === 1 ? '' : 's'} were not written${quarantinedDollarTotal > 0 ? ` (${utils.formatMoney(quarantinedDollarTotal)} held out)` : ''}. Results Import did not create, merge, repair, or change any fundraiser schedule.`;
       if (verification && summary.airings.written > 0) {
         const verificationText = ` Verified in Supabase for this batch: ${utils.formatCount(verification.count)} row${verification.count === 1 ? '' : 's'}, ${utils.formatMoney(verification.totalDollars)}, ${utils.formatCount(verification.totalPledges)} pledge${verification.totalPledges === 1 ? '' : 's'}.`;
         success += verificationText;
@@ -2199,7 +2220,7 @@
     if (!els.importWarningList) return;
     const warnings = [...new Set(imp().warnings.filter(Boolean))];
     if (imp().lastImportResult) {
-      warnings.unshift(`Last import wrote ${utils.formatCount(imp().lastImportResult.airings.written)} matched/non-specific airings rows, skipped ${utils.formatCount(imp().lastImportResult.airings.skippedDuplicates || 0)} duplicates, and held ${utils.formatCount(imp().lastImportResult.skippedUnmatched || 0)} quarantined row${(imp().lastImportResult.skippedUnmatched || 0) === 1 ? '' : 's'} out of Supabase. Fundraiser rollups remain derived only from written rows.`);
+      warnings.unshift(`Last import wrote ${utils.formatCount(imp().lastImportResult.airings.written)} matched/non-specific/report-only airings rows, skipped ${utils.formatCount(imp().lastImportResult.airings.skippedDuplicates || 0)} duplicates, and held ${utils.formatCount(imp().lastImportResult.skippedUnmatched || 0)} quarantined row${(imp().lastImportResult.skippedUnmatched || 0) === 1 ? '' : 's'} out of Supabase. Fundraiser rollups remain derived only from written rows.`);
     }
     if (!warnings.length) {
       els.importWarningList.innerHTML = '';
@@ -2573,6 +2594,15 @@
     saveStoredAliasRules(nextRules);
   }
 
+  function approveReportOnlyImportRow(row, reason='Confirmed during import review: retain original report entry without a library or pledge schedule link.') {
+    unlinkImportedMatchRow(row);
+    row.nola_code=null;
+    row.match_method='approved_unlinked';
+    row.match_reason=reason;
+    row.is_manual_match=false;
+    row.row_hash=computeImportRowHash(row);
+    return row;
+  }
   function unlinkImportedMatchRow(row = {}) {
     const importedTitle = utils.normalizeText(row.imported_program_title || row.program_title || row.title || '');
     const sourceCode = importedSourceCodeForRow(row);
@@ -2928,11 +2958,13 @@
   }
 
   async function approveExistingUnlinkedRow(rowHash) {
+    if(!App.auth.canEdit()||!window.confirm('Retain this source result without a Program Library or pledge calendar attribution? The original revenue remains in the fundraiser.'))return;
     const response = await App.data.updateImportedAiringByHash(rowHash, {
       approved_unlinked: true,
       review_status: 'approved_unlinked',
       match_method: 'approved_unlinked',
-      match_reason: 'Kept unlinked during quarantine review'
+      match_reason: 'Confirmed report-only during quarantine review; original source retained.',
+      program_id:null,pledge_program_id:null,manual_match_program_id:null,matched_library_title:null,nola_code:null,is_manual_match:false
     });
     if (response.error) throw response.error;
     await refreshExistingUnlinkedRows({ silent: true });
@@ -3065,8 +3097,7 @@
     }
     const existing = importLibraryRows().find((row) => utils.normalizeLookupKey(derive.nola(row)) === utils.normalizeLookupKey(nola));
     if (existing) {
-      syncPendingManualMatch(rowHash, derive.programId(existing));
-      applyManualMatchToGroup(rowHash, derive.programId(existing));
+      setNotice('This NOLA belongs to '+derive.title(existing)+'. Select the correct existing title explicitly, or keep this airing as report-only; no automatic link was made.','warn');
       return;
     }
     try {
@@ -3126,6 +3157,7 @@
               <div class="import-match-actions">
                 <button type="button" class="ghost import-apply-match-button" data-row-hash="${escape(row.row_hash)}">Apply</button>
                 <button type="button" class="ghost import-create-link-button" data-row-hash="${escape(row.row_hash)}">Create + link</button>
+                <button type="button" class="ghost import-report-only-button" data-row-hash="${escape(row.row_hash)}">Keep as report-only</button>
               </div>
             </div>
           </div>
@@ -3295,7 +3327,7 @@
         : (hasDiffs
           ? `Fix the raw CSV reconciliation difference for ${utils.formatCount(unreconciledFiles.length)} file${unreconciledFiles.length === 1 ? '' : 's'} first.`
           : (importableCount
-            ? `${utils.formatCount(importableCount)} matched/non-specific row${importableCount === 1 ? '' : 's'} ready to import. ${pendingMatchCount ? `${utils.formatCount(pendingMatchCount)} staged match${pendingMatchCount === 1 ? '' : 'es'} still need Apply/Apply All before import.` : ''}`
+            ? `${utils.formatCount(importableCount)} matched/non-specific/report-only row${importableCount === 1 ? '' : 's'} ready to import. ${pendingMatchCount ? `${utils.formatCount(pendingMatchCount)} staged match${pendingMatchCount === 1 ? '' : 'es'} still need Apply/Apply All before import.` : ''}`
             : (pendingMatchCount
               ? `${utils.formatCount(pendingMatchCount)} staged match${pendingMatchCount === 1 ? '' : 'es'} found. Click Apply or Apply All before importing.`
               : 'No matched/importable rows yet. Link rows or mark rows non-specific first.'))));
@@ -3608,6 +3640,16 @@
         const selectedProgramId = select?.value || '';
         syncPendingManualMatch(rowHash, selectedProgramId);
         applyManualMatch(rowHash, selectedProgramId);
+        return;
+      }
+      const reportOnlyButton=event.target.closest('.import-report-only-button');
+      if(reportOnlyButton) {
+        if(!App.auth.canEdit())return;
+        const row=imp().airingsRows.find(r=>r.row_hash===reportOnlyButton.dataset.rowHash);
+        if(!row||isNonSpecificRow(row))return;
+        if(!window.confirm('Keep '+(row.imported_program_title||row.title)+' as a report-only result? Its dollars stay in fundraiser totals; it will not count as a scheduled pledge airing or library title.'))return;
+        approveReportOnlyImportRow(row);
+        recomputeImportManualMatchDerivedData();renderAll();
         return;
       }
       const createButton = event.target.closest('.import-create-link-button');
