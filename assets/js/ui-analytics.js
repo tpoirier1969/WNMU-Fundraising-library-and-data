@@ -433,6 +433,8 @@
 
   function scheduleBroadcastTotal(schedule = {}) {
     const meta = schedule.meta || {};
+    const aggregate=Number(meta.financialEvidence?.broadcastAggregate?.amount);
+    if(Number.isFinite(aggregate)&&Number(meta.importedAiringCount||0)===0)return aggregate;
     const reported = Number(firstNonEmpty(
       meta.reportedBroadcastTotalDollars,
       meta.importedBroadcastTotalDollars,
