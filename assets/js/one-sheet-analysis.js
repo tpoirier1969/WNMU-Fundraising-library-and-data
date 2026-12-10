@@ -517,12 +517,13 @@
     const sameDay = available.filter((row) => importedDateKey(row) === date);
     if (Number.isFinite(start)) {
       const exactTime = sameDay.filter((row) => importedStartMinutes(row) === start);
-      const exactIdentity = exactTime.filter((row) => identityMatches(row, placement, lib));
+      const exactIdentity = exactTime.filter((row) => hash ? text(placement.programId||placement.program_id||lib?.id)&&text(row.manual_match_program_id||row.pledge_program_id||row.program_id)===text(placement.programId||placement.program_id||lib?.id) : identityMatches(row, placement, lib));
       if (exactIdentity.length === 1) return exactIdentity[0];
-      if (exactIdentity.length > 1) return null;
+      if (exactIdentity.length > 1 || hash) return null;
       if (exactTime.length === 1 && exactTime[0].match_method!=='manual_library') return exactTime[0];
       if (exactTime.length > 1) return null;
     }
+    if(hash)return null;
     const sameDayIdentity = sameDay.filter((row) => identityMatches(row, placement, lib));
     return sameDayIdentity.length === 1 ? sameDayIdentity[0] : null;
   }
@@ -600,6 +601,7 @@
       return {known:true,dollars:Number(placement.manualBroadcastDollars||0)||0,pledges:Number(placement.manualPledgeCount||0)||0,source:'manual'};
     }
     const hash=text(placement.sourceAiringHash||placement.source_airing_hash||'');
+    if(hash&&!(importedRows||[]).some(row=>text(row.row_hash)===hash))return {known:false,dollars:0,pledges:0,source:'stale-link'};
     const invalidated=hash&&(importedRows||[]).some(row=>text(row.row_hash)===hash&&(explicitlyUnlinked(row)||(row.match_method==='manual_library'&&!identityMatches(row,placement,libraryForPlacement(placement,indexes)))));
     if (invalidated||placement?.resultEvidenceStatus==='missing_report_row') return {known:false,dollars:0,pledges:0,source:'none'};
 
@@ -1699,7 +1701,7 @@
     const unknownResults = [];
     (analyses || []).forEach((analysis) => {
       (analysis?.placementRows || []).forEach((row) => {
-        if (row?.countsTowardScheduleMinutes === false || row?.known) return;
+        if (row?.countsTowardScheduleMinutes === false || row?.known || row?.source==='stale-link') return;
         unknownResults.push({
           title: text(row?.title || row?.plannedTitle || 'Untitled program'),
           programId: text(row?.programId || ''),
@@ -1781,12 +1783,12 @@
         staleHashes.push({
           title: text(placement?.programTitle || placement?.program_title || placement?.title || 'Untitled program'),
           programId: text(placement?.programId || placement?.program_id || ''),
-          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes,programId:text(placement.programId||placement.program_id),zeroFix:zeroFix?.kind||'',recoveryKind:recovery.kind,recoveryReason:recovery.reason||''},
+          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes,programId:text(placement.programId||placement.program_id),zeroFix:zeroFix?.kind||'',recoveryKind:recovery.kind,recoveryReason:recovery.reason||'',savedDollars:placement.importedBroadcastDollars==null||placement.importedBroadcastDollars===''?null:Number(placement.importedBroadcastDollars)},
           detail: `${schedule.title || 'Fundraiser'} · ${text(placement?.dateKey || placement?.date_key || '?')} · saved result ${placement.importedBroadcastDollars==null||placement.importedBroadcastDollars===''?'unknown':'$'+Number(placement.importedBroadcastDollars).toFixed(2)}`
         });
       });
     });
-    add('stale-hashes', 'Stale imported-airing links', 'warn', staleHashes.length ? 'Saved placements reference imported row hashes that are no longer present. Current reports can often rematch by date/time/identity, but these links should be reviewed.' : 'No saved imported-airing hashes point to missing rows.', staleHashes);
+    add('stale-hashes', 'Stale imported-airing links', staleHashes.some(item=>item.repair.savedDollars!==0)?'fail':'warn', staleHashes.length ? 'Saved placements reference imported row hashes that are no longer present. Current reports can often rematch by date/time/identity, but these links should be reviewed.' : 'No saved imported-airing hashes point to missing rows.', staleHashes);
 
     const ambiguousIdentities = preflightAmbiguousIdentities(airings, library);
     add('ambiguous-identities', 'Potential ambiguous imported identities', 'warn', ambiguousIdentities.length ? 'Some imported rows without an explicit Program Library ID have more than one plausible Library record.' : 'No multi-candidate imported identities were detected among rows lacking an explicit Library ID.', ambiguousIdentities);
