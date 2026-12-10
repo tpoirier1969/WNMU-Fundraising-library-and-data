@@ -527,6 +527,27 @@
     return sameDayIdentity.length === 1 ? sameDayIdentity[0] : null;
   }
 
+  function staleLinkRecoveryPlan(schedule, placement, airings, indexes) {
+    const blocked=(reason,candidates=[])=>({kind:'blocked',reason,candidates});
+    if(!schedule||!placement||placement.isNonPledge||placement.isPlaceholder||placement.manualResultRecorded)return blocked('This is not an unresolved scheduled pledge airing.');
+    const hash=text(placement.sourceAiringHash||placement.source_airing_hash),date=text(placement.dateKey||placement.date_key),start=placementStartMinutes(placement);
+    const pid=text(placement.programId||placement.program_id),lib=indexes?.byId?.get(pid);
+    if(!hash||!date||!Number.isInteger(start)||start<0||start>=1440||!lib)return blocked('The saved date, time or library identity needs correction first.');
+    if((schedule.placements||[]).filter(p=>!p.isNonPledge&&text(p.dateKey||p.date_key)===date&&placementStartMinutes(p)===start).length!==1)return blocked('More than one calendar placement occupies this start time.');
+    const rows=Array.isArray(airings)?airings:[];
+    if(rows.some(row=>text(row.row_hash)===hash))return blocked('The source hash now exists; refresh checks before making another change.');
+    const slot=rows.filter(row=>importedDateKey(row)===date&&importedStartMinutes(row)===start&&!isNonSpecificDataLabel(importedTitle(row)));
+    const exact=slot.filter(row=>!explicitlyUnlinked(row)&&text(row.manual_match_program_id||row.pledge_program_id||row.program_id)===pid&&scheduleOwnsImportedRow(schedule,row));
+    if(exact.length===1&&slot.length===1){
+      const row=exact[0];
+      if(!row.row_hash||(schedule.placements||[]).some(p=>p!==placement&&text(p.sourceAiringHash||p.source_airing_hash)===text(row.row_hash)))return blocked('The replacement source is already attached to another placement.');
+      return {kind:'relink',row};
+    }
+    if(slot.length)return blocked('There is another imported result at this date/time. Review its title or airing time before restoring a row.',slot);
+    const nearby=rows.filter(row=>importedDateKey(row)===date&&text(row.manual_match_program_id||row.pledge_program_id||row.program_id)===pid);
+    if(nearby.length)return blocked('The same title already has a report result on this date at another time. Review the existing airing before restoring a row.',nearby);
+    return {kind:'restore',library:lib,date,start,hash};
+  }
   function staleZeroResolution(schedule, placement, airings, indexes, today=dateKey(new Date())) {
     const hash=text(placement?.sourceAiringHash||placement?.source_airing_hash||'');
     const date=text(placement?.dateKey||placement?.date_key||'');
@@ -1756,10 +1777,11 @@
         const hash = text(placement?.sourceAiringHash || placement?.source_airing_hash || '');
         if (!hash || airingHashes.has(hash)) return;
         const zeroFix=staleZeroResolution(schedule,placement,airings,staleIndexes);
+        const recovery=staleLinkRecoveryPlan(schedule,placement,airings,staleIndexes);
         staleHashes.push({
           title: text(placement?.programTitle || placement?.program_title || placement?.title || 'Untitled program'),
           programId: text(placement?.programId || placement?.program_id || ''),
-          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes,programId:text(placement.programId||placement.program_id),zeroFix:zeroFix?.kind||''},
+          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes,programId:text(placement.programId||placement.program_id),zeroFix:zeroFix?.kind||'',recoveryKind:recovery.kind,recoveryReason:recovery.reason||''},
           detail: `${schedule.title || 'Fundraiser'} · ${text(placement?.dateKey || placement?.date_key || '?')} · saved result ${placement.importedBroadcastDollars==null||placement.importedBroadcastDollars===''?'unknown':'$'+Number(placement.importedBroadcastDollars).toFixed(2)}`
         });
       });
@@ -1835,6 +1857,7 @@
     placementDuration,
     placementResult,
     staleZeroResolution,
+    staleLinkRecoveryPlan,
     analyzeSchedule,
     dollarsPerHour,
     pledgesPerHour,
