@@ -3265,7 +3265,131 @@
     setStatusPill(canEdit ? (importableCount ? `${utils.formatCount(importableCount)} row${importableCount === 1 ? '' : 's'} ready to import` : 'Raw totals reconciled') : 'Preview / export mode', !canEdit);
   }
 
+  // Read-only reconciliation of actual imported events against saved calendar airings.
+  // Keep this independent of the import transaction and analytics exclusion queue.
+  let scheduleReconciliation = {schedules:[],rows:[],selectedId:'',loading:false,error:'',loaded:false};
+  function reconciliationDate(row) {
+    return String(row.air_date||'').slice(0,10)||utils.dateKeyFromDate(row.aired_at)||'';
+  }
+  function reconciliationMinute(row) {
+    const match=String(row.air_time||'').match(/^(\d{1,2}):(\d{2})/);
+    if(match) return Number(match[1])*60+Number(match[2]);
+    return null;
+  }
+  function reconciliationClock(minutes) {
+    if (minutes==null||!Number.isFinite(Number(minutes))) return '—';
+    const m=Number(minutes);
+    return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  }
+  function reconciliationProgramId(row) {
+    return String(row.manual_match_program_id||row.program_id||row.pledge_program_id||'').trim();
+  }
+  function buildScheduleReconciliation(schedule,rows) {
+    const within=row=>reconciliationDate(row)>=schedule.startDate&&reconciliationDate(row)<=schedule.endDate;
+    const inside=rows.filter(within);
+    const batches=new Set(inside.map(row=>row.import_batch_id).filter(Boolean));
+    const outside=rows.filter(row=>!within(row)&&row.import_batch_id&&batches.has(row.import_batch_id));
+    const specific=inside.filter(row=>!isNonSpecificRow(row));
+    const used=new Set(), entries=[];
+    const push=(kind,title,date,minutes,dollars,note,reportTitle='')=>entries.push({kind,title,date,minutes,dollars,note,reportTitle});
+    for(const p of schedule.placements||[]) {
+      if(!p||!p.dateKey) continue;
+      const candidates=specific.filter(row=>reconciliationDate(row)===p.dateKey&&reconciliationMinute(row)===Number(p.startMinutes));
+      const byHash=candidates.filter(row=>p.sourceAiringHash&&row.row_hash===p.sourceAiringHash);
+      const matches=byHash.length?byHash:candidates;
+      const title=p.programTitle||p.placeholderTitle||'Untitled';
+      const regular=p.isNonPledge||p.placementType==='regular';
+      if(regular) {
+        matches.forEach(row=>used.add(row));
+        push('Regular programming',title,p.dateKey,p.startMinutes,matches.length===1?Number(matches[0].dollars||0):null,matches.length?'Report row exists; calendar is not a pledge block.':'Not scheduled for pledge.');
+        continue;
+      }
+      if(matches.length>1) {
+        matches.forEach(row=>used.add(row));
+        push('Ambiguous match',title,p.dateKey,p.startMinutes,null,'Multiple report rows at this slot; review before linking.');
+        continue;
+      }
+      if(!matches.length) {
+        const manual=p.manualResultRecorded===true||p.manualResultRecorded==='true';
+        const inferred=p.resultEvidenceStatus==='missing_report_row'||(p.importedFromReport&&!p.sourceAiringHash&&!p.sourceImportBatchId&&!p.sourceName&&Number(p.importedBroadcastDollars||0)===0);
+        push(manual?'Manual result':inferred?'Unverified zero':'Missing report row',title,p.dateKey,p.startMinutes,manual?Number(p.manualBroadcastDollars||0):null,manual?'Manual entry retained.':inferred?'No supporting report row. A previously inferred $0 is not a confirmed result.':'Scheduled airing has no matching report entry.');
+        continue;
+      }
+      const row=matches[0];used.add(row);
+      const rid=reconciliationProgramId(row),pid=String(p.programId||'').trim(),dollars=Number(row.dollars??row.contribution_amount??0);
+      const reportTitle=row.imported_program_title||row.program_title||row.title||'';
+      if(!rid||!pid||rid!==pid) {
+        push('Library match needs review',title,p.dateKey,p.startMinutes,dollars,'Report links to '+(row.matched_library_title||row.program_title||'no library title')+'.',reportTitle);
+      } else if(!p.sourceAiringHash||p.sourceAiringHash!==row.row_hash||!p.importedFromReport) {
+        push('Attachment needs review',title,p.dateKey,p.startMinutes,dollars,'Matching report row exists; saved calendar attachment is missing or stale.',reportTitle);
+      } else if(Math.abs(Number(p.importedBroadcastDollars||0)-dollars)>0.005) {
+        push('Amount differs',title,p.dateKey,p.startMinutes,dollars,'Calendar shows '+utils.formatMoney(Number(p.importedBroadcastDollars||0))+'.',reportTitle);
+      } else {
+        push('Reconciled',title,p.dateKey,p.startMinutes,dollars,row.title_mismatch_flag?'Report wording differs; library identity, date/time and amount agree.':'Library identity, date/time and amount agree.',reportTitle);
+      }
+    }
+    for(const row of specific) if(!used.has(row)) {
+      push(reconciliationProgramId(row)?'Report only':'Unlinked report row',row.imported_program_title||row.program_title||row.title||'Untitled',reconciliationDate(row),reconciliationMinute(row),Number(row.dollars||0),reconciliationProgramId(row)?'Imported result has no matching scheduled airing.':row.match_reason||'No library match.');
+    }
+    for(const row of outside) push('Outside fundraiser dates',row.imported_program_title||row.program_title||row.title||'Untitled',reconciliationDate(row),reconciliationMinute(row),Number(row.dollars||0),'Same import batch, outside saved fundraiser dates. Attribution requires review.');
+    const sum=list=>list.reduce((n,row)=>n+Number(row.dollars??row.contribution_amount??0),0);
+    return {entries,inside:sum(inside),specific:sum(specific),nonSpecific:sum(inside.filter(isNonSpecificRow)),outside:sum(outside),reportCount:inside.length,outsideCount:outside.length};
+  }
+
+  function renderScheduleReconciliation() {
+    const host=document.getElementById('import-schedule-reconciliation');
+    if(!host) return;
+    const select=host.querySelector('[data-reconciliation-schedule]');
+    const summary=host.querySelector('[data-reconciliation-summary]');
+    const body=host.querySelector('[data-reconciliation-rows]');
+    const issuesOnly=host.querySelector('[data-reconciliation-issues]').checked;
+    if(scheduleReconciliation.loading){summary.textContent='Loading saved schedules and imported report rows…';return;}
+    if(scheduleReconciliation.error){summary.textContent=scheduleReconciliation.error;return;}
+    if(!scheduleReconciliation.loaded) return;
+    const schedules=scheduleReconciliation.schedules;
+    select.innerHTML=schedules.map(s=>'<option value="'+escape(s.id)+'">'+escape(s.title+' · '+s.startDate+' – '+s.endDate)+'</option>').join('');
+    select.value=scheduleReconciliation.selectedId;
+    const schedule=schedules.find(s=>s.id===select.value);
+    if(!schedule){summary.textContent='No saved fundraiser schedules available.';body.innerHTML='';return;}
+    const result=buildScheduleReconciliation(schedule,scheduleReconciliation.rows);
+    const excluded=new Set(['Reconciled','Regular programming','Manual result']);
+    const issueCount=result.entries.filter(row=>!excluded.has(row.kind)).length;
+    summary.textContent=issueCount+' review items · '+result.reportCount+' in-range report rows · '+utils.formatMoney(result.inside)+' in range ('+utils.formatMoney(result.specific)+' program-specific; '+utils.formatMoney(result.nonSpecific)+' non-specific) · '+result.outsideCount+' same-batch rows outside range: '+utils.formatMoney(result.outside);
+    const entries=result.entries.filter(row=>!issuesOnly||!excluded.has(row.kind)).sort((a,b)=>a.date.localeCompare(b.date)||Number(a.minutes||0)-Number(b.minutes||0)||a.title.localeCompare(b.title));
+    body.innerHTML=entries.length?entries.map(row=>'<tr><td>'+escape(row.title)+'</td><td>'+escape(row.date)+' '+escape(reconciliationClock(row.minutes))+'</td><td>'+escape(row.kind)+'</td><td>'+escape(row.dollars===null?'—':utils.formatMoney(row.dollars))+'</td><td>'+escape(row.note)+(row.reportTitle&&row.reportTitle!==row.title?'<div class="muted">Report: '+escape(row.reportTitle)+'</div>':'')+'</td></tr>').join(''):'<tr><td colspan="5" class="placeholder-row">No matching review items.</td></tr>';
+  }
+  async function loadScheduleReconciliation() {
+    if(scheduleReconciliation.loading||!state.client)return;
+    scheduleReconciliation.loading=true;scheduleReconciliation.error='';renderScheduleReconciliation();
+    try {
+      const [schedules,rows]=await Promise.all([App.data.fetchSchedulesRemote(),App.data.fetchImportedAirings()]);
+      scheduleReconciliation.schedules=schedules.filter(s=>s.startDate&&s.endDate).sort((a,b)=>b.endDate.localeCompare(a.endDate));
+      scheduleReconciliation.rows=rows||[];
+      if(!scheduleReconciliation.schedules.some(s=>s.id===scheduleReconciliation.selectedId)) {
+        const today=utils.dateKeyFromDate(new Date());
+        scheduleReconciliation.selectedId=(scheduleReconciliation.schedules.find(s=>s.endDate<=today&&(rows||[]).some(row=>reconciliationDate(row)>=s.startDate&&reconciliationDate(row)<=s.endDate))||scheduleReconciliation.schedules[0])?.id||'';
+      }
+      scheduleReconciliation.loaded=true;
+    }catch(error){scheduleReconciliation.error='Could not load reconciliation: '+(error.message||String(error));}
+    finally{scheduleReconciliation.loading=false;renderScheduleReconciliation();}
+  }
+  function ensureScheduleReconciliationPanel() {
+    if(document.getElementById('import-schedule-reconciliation')) return;
+    const anchor=els.importSuspectBody?.closest('details');
+    if(!anchor) return;
+    const host=document.createElement('details');
+    host.id='import-schedule-reconciliation';
+    host.className='performance-card performance-disclosure import-disclosure-card';
+    host.innerHTML='<summary>Fundraiser reconciliation</summary><div class="performance-disclosure-body import-disclosure-body"><div class="toolbar-actions wrap"><select data-reconciliation-schedule aria-label="Fundraiser"></select><button type="button" class="ghost" data-reconciliation-refresh>Refresh</button><label><input type="checkbox" data-reconciliation-issues checked> Issues only</label></div><p class="muted" data-reconciliation-summary>Open to compare saved schedule and imported report evidence.</p><div class="table-wrap import-preview-wrap"><table class="programs-table import-preview-table"><thead><tr><th>Program</th><th>Air date / time</th><th>Status</th><th>Report dollars</th><th>Evidence</th></tr></thead><tbody data-reconciliation-rows></tbody></table></div></div>';
+    anchor.before(host);
+    host.addEventListener('toggle',()=>{if(host.open&&!scheduleReconciliation.loaded)void loadScheduleReconciliation();});
+    host.querySelector('[data-reconciliation-refresh]').addEventListener('click',()=>void loadScheduleReconciliation());
+    host.querySelector('[data-reconciliation-schedule]').addEventListener('change',event=>{scheduleReconciliation.selectedId=event.target.value;renderScheduleReconciliation();});
+    host.querySelector('[data-reconciliation-issues]').addEventListener('change',renderScheduleReconciliation);
+  }
+
   function renderAll() {
+    ensureScheduleReconciliationPanel();
     if (els.importTargetSelect) els.importTargetSelect.value = imp().targetMode || 'auto';
     renderSummary();
     renderTableStatus();
