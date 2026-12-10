@@ -1337,7 +1337,7 @@
     });
     return [...groups.values()]
       .sort((a, b) => b.rows - a.rows || a.title.localeCompare(b.title))
-      .map((item) => `${item.title}${item.nola ? ` (${item.nola.toUpperCase()})` : ''}: ${item.rows} imported row${item.rows === 1 ? '' : 's'} could map to ${item.candidates} Library records${item.sampleDate ? `; sample ${item.sampleDate}` : ''}`);
+      .map((item) => ({title:item.title,detail:`${item.nola?item.nola.toUpperCase()+' · ':''}${item.rows} imported row${item.rows===1?'':'s'} could map to ${item.candidates} Library records${item.sampleDate?'; sample '+item.sampleDate:''}`,repair:{type:'import-review'}}));
   }
 
   function preflightClockLabel(minutes) {
@@ -1594,6 +1594,7 @@
       resultOwnership.push({
         title: text(schedule.title || 'Fundraiser'),
         programId: '',
+        repair: {type:'schedule-review',scheduleId:schedule.id},
         mismatchTypes: ['Fundraiser result attachment problem'],
         detail: `${start}–${end} · ${expectedRows.length} owned imported rows / $${expectedDollars.toFixed(2)} Broadcast vs ${attachedRows.length} attached rows / $${attachedDollars.toFixed(2)} · ${missingRows.length} omitted · ${extraRows.length} not owned by this fundraiser`
       });
@@ -1608,6 +1609,7 @@
       multipleOwnership.push({
         title: importedTitle(row) || 'Imported result',
         programId: text(row?.pledge_program_id || row?.manual_match_program_id || row?.program_id || ''),
+        repair: {type:'ownership-review',scheduleIds:owners.map(s=>s.id)},
         mismatchTypes: ['Multiple fundraiser ownership'],
         detail: `${importedDateKey(row) || 'unknown date'}${Number.isFinite(importedStartMinutes(row)) ? ` ${preflightClockLabel(importedStartMinutes(row))}` : ''} · $${dollars.toFixed(2)} · claimed by ${owners.map((schedule) => `${schedule.title || 'Fundraiser'} (${text(schedule.startDate || schedule.start_date || '?')}–${text(schedule.endDate || schedule.end_date || '?')})`).join('; ')}`
       });
@@ -1624,6 +1626,7 @@
         reconciliation.push({
           title: text(analysis.schedule?.title || 'Fundraiser'),
           programId: '',
+          repair: {type:'schedule-review',scheduleId:analysis.schedule?.id},
           mismatchTypes: ['Dollar mismatch'],
           detail: `Imported Broadcast $${imported.toFixed(2)} vs analyzed $${represented.toFixed(2)} · difference $${difference.toFixed(2)}`
         });
@@ -1638,6 +1641,7 @@
         unknownResults.push({
           title: text(row?.title || row?.plannedTitle || 'Untitled program'),
           programId: text(row?.programId || ''),
+          repair: {type:'manual-result',scheduleId:analysis.schedule?.id,dateKey:row.dateKey,startMinutes:row.startMinutes,programId:row.programId},
           mismatchTypes: ['Unknown result'],
           detail: `${analysis.schedule?.title || 'Fundraiser'} · ${row?.dateKey || 'unknown date'}${Number.isFinite(Number(row?.startMinutes)) ? ` ${preflightClockLabel(row.startMinutes)}` : ''} · no Broadcast result is recorded for this scheduled pledge airing`
         });
@@ -1652,6 +1656,7 @@
         missingDurations.push({
           title: text(row?.title || row?.plannedTitle || 'Untitled program'),
           programId: text(row?.programId || ''),
+          repair: {type:'duration-review',scheduleId:analysis.schedule?.id,dateKey:row.dateKey,startMinutes:row.startMinutes,programId:row.programId},
           detail: `${analysis.schedule?.title || 'Fundraiser'} · ${row?.dateKey || 'unknown date'}`
         });
       });
@@ -1699,7 +1704,7 @@
 
     const duplicateRanges = (schedules || [])
       .filter((schedule) => !schedule?.reportOnly && Number(schedule?.duplicateRangeCount || 1) > 1)
-      .map((schedule) => `${schedule.title || 'Fundraiser'} · ${schedule.startDate || '?'}–${schedule.endDate || '?'} · ${schedule.duplicateRangeCount} records share this date range`);
+      .map((schedule) => ({title:schedule.title||'Fundraiser',detail:`${schedule.startDate||'?'}–${schedule.endDate||'?'} · ${schedule.duplicateRangeCount} records share this date range`,repair:{type:'duplicate-review',scheduleId:schedule.id,startDate:schedule.startDate,endDate:schedule.endDate}}));
     add('duplicate-ranges', 'Duplicate fundraiser date ranges', 'fail', duplicateRanges.length ? 'Multiple saved fundraiser records share an identical date range; analytics keeps the preferred record and suppresses the others.' : 'No duplicate fundraiser date ranges were detected.', duplicateRanges);
 
     const airingHashes = new Set((airings || []).map((row) => text(row?.row_hash)).filter(Boolean));
@@ -1711,6 +1716,7 @@
         staleHashes.push({
           title: text(placement?.programTitle || placement?.program_title || placement?.title || 'Untitled program'),
           programId: text(placement?.programId || placement?.program_id || ''),
+          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes},
           detail: `${schedule.title || 'Fundraiser'} · ${text(placement?.dateKey || placement?.date_key || '?')}`
         });
       });
@@ -1722,8 +1728,8 @@
 
     const channelTracking = [];
     (schedules || []).forEach((schedule) => {
-      if (!schedule?.onlineTrackedExplicit && Number(schedule?.onlineDollars || 0) === 0) channelTracking.push(`${schedule.title || 'Fundraiser'}: Online tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.`);
-      if (!schedule?.mailTrackedExplicit && Number(schedule?.mailDollars || 0) === 0) channelTracking.push(`${schedule.title || 'Fundraiser'}: Mail tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.`);
+      if (!schedule?.reportOnly && !schedule?.onlineTrackedExplicit && Number(schedule?.onlineDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Online tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'online'}});
+      if (!schedule?.reportOnly && !schedule?.mailTrackedExplicit && Number(schedule?.mailDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Mail tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'mail'}});
     });
     add('channel-tracking', 'Online/Mail tracking state', 'warn', channelTracking.length ? 'Some historical fundraiser records rely on inferred channel tracking state.' : 'Online and Mail tracking state is explicitly recorded for all saved fundraisers.', channelTracking);
 
