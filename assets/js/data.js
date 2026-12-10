@@ -1778,9 +1778,28 @@
     return { error: new Error('Could not update imported airing row with current schema.') };
   }
 
+  async function assertImportedAiringsDeletable(rowHashes=[]) {
+    const hashes=new Set(rowHashes.map(h=>String(h||'')).filter(Boolean));
+    if(!hashes.size)return;
+    const schedules=await fetchSchedulesRemote();
+    const linked=schedules.flatMap(s=>(s.placements||[]).filter(p=>hashes.has(String(p.sourceAiringHash||p.source_airing_hash||''))).map(p=>({title:p.programTitle||p.title||'Scheduled program',date:p.dateKey,schedule:s.title})));
+    if(linked.length)throw Error('Cannot delete an imported result attached to '+linked[0].title+' ('+linked[0].date+', '+linked[0].schedule+'). Correct its match or reconcile its calendar attachment instead.');
+  }
   async function deleteImportedAiringByHash(rowHash) {
     if (!rowHash) return { error: new Error('Missing row hash.') };
-    return state.client.from(constants.AIRINGS_TABLE).delete().eq('row_hash', rowHash);
+    try {
+      await assertImportedAiringsDeletable([rowHash]);
+      const {data:source,error}=await state.client.from(constants.AIRINGS_TABLE).select('id,row_hash,updated_at,dollars,pledge_count').eq('row_hash',rowHash).maybeSingle();
+      if(error)throw error;
+      if(!source)throw Error('Source result no longer exists. Refresh and review.');
+      // Deleting financial evidence is different from correcting its attribution.
+      if(Number(source.dollars||0)!==0||Number(source.pledge_count||0)!==0)throw Error('Cannot delete a nonzero financial result here. Correct the match or retain it as report-only instead.');
+      let q=state.client.from(constants.AIRINGS_TABLE).delete().eq('id',source.id).eq('row_hash',rowHash);
+      q=source.updated_at==null?q.is('updated_at',null):q.eq('updated_at',source.updated_at);
+      const result=await q.select('id');
+      if(!result.error&&result.data?.length!==1)return {error:Error('The source changed or could not be deleted. Refresh and review.')};
+      return result;
+    }catch(error){return {error};}
   }
 
   async function fetchPerformanceInputs() {
@@ -1997,6 +2016,7 @@
     reportOnlyEvidenceKey,
     importNaturalKey,
     updateImportedAiringByHash,
+    assertImportedAiringsDeletable,
     deleteImportedAiringByHash,
     probeImportTables,
     importNormalizedRows,
