@@ -2455,7 +2455,7 @@
     // Check the live imported rows as well; report results always take precedence.
     const raw=await fetchAll('pledge_program_airings_v2','*','air_date');
     const current=A.canonicalizeImportedAirings(raw);
-    const analysis=A.analyzeSchedule(A.normalizeSchedule(latest),current,state.indexes);
+    const analysis=A.analyzeSchedule(strictReportDateSchedule(A.normalizeSchedule(latest),new Set([repair.dateKey])),current,state.indexes);
     const finding=analysis.placementRows.filter(row=>row.countsTowardScheduleMinutes!==false&&row.dateKey===repair.dateKey&&Number(row.startMinutes)===Number(repair.startMinutes)&&String(row.programId||'')===String(repair.programId||''));
     if(finding.length!==1||finding[0].known)throw Error('A report or other confirmed result is now available. Refresh checks.');
     if(!window.confirm('Confirm '+dollars.toFixed(2)+' Broadcast dollars and '+pledges+' pledges for this exact airing?'))return;
@@ -2552,6 +2552,9 @@
       return Array.isArray(dates)&&dates.length&&dates.every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)) ? new Set(dates) : null;
     } catch (_) {return null;}
   })();
+  function strictReportDateSchedule(schedule,dates) {
+    return {...schedule,placements:(schedule.placements||[]).map(p=>dates.has(p.dateKey)?{...p,resultEvidenceStatus:'missing_report_row'}:p)};
+  }
   function scopedImportHealth(health) {
     if (!importReviewDates) return health;
     const today = A.dateKey(new Date());
@@ -2611,7 +2614,9 @@
   }
 
   function renderPreflightReport() {
-    const analyses = historicalAnalyses();
+    const analyses = importReviewDates
+      ? historicalAnalyses().map(a=>A.analyzeSchedule(strictReportDateSchedule(a.schedule,importReviewDates),state.airings,state.indexes))
+      : historicalAnalyses();
     const health = scopedImportHealth(A.dataHealthReport(state.schedules, analyses, state.airings, state.library));
     preflightReviewItems=new Map(health.checks.flatMap(check=>check.details||[]).filter(item=>item?.review).map(item=>[preflightReviewKey(item),item]));
     if (!importReviewDates && state.supersededAiringsCount > 0) {
