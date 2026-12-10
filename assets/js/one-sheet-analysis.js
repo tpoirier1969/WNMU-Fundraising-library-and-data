@@ -1358,109 +1358,45 @@
     return null;
   }
 
+  function unmatchedReviewFingerprint(row = {}) {
+    return JSON.stringify([text(row.rowHash||row.row_hash),text(row.dateKey||importedDateKey(row)),row.startMinutes??importedStartMinutes(row),text(row.importedSourceTitle||row.imported_program_title||row.title),text(row.programId||row.manual_match_program_id||row.program_id||row.pledge_program_id),Number(row.dollars??row.contribution_amount??0),Number(row.pledges??row.pledge_count??0)]);
+  }
+
   function preflightUnmatchedDiagnostic(row = {}, analysis = {}, indexes = {}) {
-    const importedTitle = text(row?.importedSourceTitle || row?.title || 'Unidentified imported result');
-    const resolvedTitle = text(row?.title || importedTitle);
-    const importedDate = text(row?.dateKey || '');
-    const importedStart = Number(row?.startMinutes);
-    const importedDollars = Number(row?.dollars || 0) || 0;
-    const importedPledges = Number(row?.pledges || 0) || 0;
-    const importedProgramId = text(row?.programId || '');
-    const placements = (analysis?.schedule?.placements || [])
-      .filter((placement) => !placement?.isNonPledge)
-      .map((placement) => {
-        const lib = libraryForPlacement(placement, indexes) || {};
-        return {
-          placement,
-          dateKey: text(placement?.dateKey || placement?.date_key || ''),
-          startMinutes: placementStartMinutes(placement),
-          title: text(lib?.title || placement?.programTitle || placement?.program_title || placement?.title || 'Untitled program'),
-          programId: text(lib?.id || placement?.programId || placement?.program_id || ''),
-          savedDollars: preflightSavedPlacementDollars(placement)
-        };
-      });
-
-    const identityMatches = (candidate) => {
-      if (!candidate) return false;
-      if (importedProgramId && candidate.programId && importedProgramId === candidate.programId) return true;
-      const candidateKey = lookupKey(candidate.title);
-      return Boolean(candidateKey && [importedTitle, resolvedTitle].some((value) => lookupKey(value) === candidateKey));
-    };
-    const sameDate = placements.filter((candidate) => importedDate && candidate.dateKey === importedDate);
-    const sameDateTime = sameDate.filter((candidate) => Number.isFinite(importedStart) && Number.isFinite(candidate.startMinutes) && candidate.startMinutes === importedStart);
-    const sameIdentity = placements.filter(identityMatches);
-    const sameDateIdentity = sameDate.filter(identityMatches);
-    const sameIdentityTime = sameIdentity.filter((candidate) => Number.isFinite(importedStart) && Number.isFinite(candidate.startMinutes) && candidate.startMinutes === importedStart);
-
-    let candidate = null;
-    let ambiguous = false;
-    const unique = (rows) => rows.length === 1 ? rows[0] : null;
-    candidate = unique(sameDateTime.filter(identityMatches))
-      || unique(sameDateTime)
-      || unique(sameDateIdentity)
-      || unique(sameIdentityTime)
-      || unique(sameIdentity)
-      || unique(sameDate);
-    if (!candidate) {
-      ambiguous = sameDateTime.length > 1 || sameDateIdentity.length > 1 || sameIdentity.length > 1 || sameDate.length > 1;
-    }
-
-    const mismatchTypes = [];
-    const parts = [];
-    const addMismatch = (type, message) => {
-      if (!mismatchTypes.includes(type)) mismatchTypes.push(type);
-      if (message) parts.push(message);
-    };
-
-    if (candidate) {
-      const rawTitleKey = lookupKey(importedTitle);
-      const scheduledTitleKey = lookupKey(candidate.title);
-      if (rawTitleKey && scheduledTitleKey && rawTitleKey !== scheduledTitleKey) {
-        addMismatch('Title match problem', `Title: imported “${importedTitle}” vs scheduled “${candidate.title}”`);
-      }
-      if (importedDate && candidate.dateKey && importedDate !== candidate.dateKey) {
-        addMismatch('Air date mismatch', `Air date: imported ${importedDate} vs scheduled ${candidate.dateKey}`);
-      }
-      if (Number.isFinite(importedStart) && Number.isFinite(candidate.startMinutes) && importedStart !== candidate.startMinutes) {
-        addMismatch('Air time mismatch', `Air time: imported ${preflightClockLabel(importedStart)} vs scheduled ${preflightClockLabel(candidate.startMinutes)}`);
-      }
-      if (Number.isFinite(candidate.savedDollars) && Math.abs(candidate.savedDollars - importedDollars) > 0.01) {
-        addMismatch('Dollar mismatch', `Dollars: imported $${importedDollars.toFixed(2)} vs saved $${candidate.savedDollars.toFixed(2)}`);
-      }
-      if (!mismatchTypes.length) {
-        addMismatch('No unique scheduled match', 'The imported row resembles a scheduled placement, but it was not the unique row consumed by the current matching rules.');
-      }
-    } else {
-      if (!sameDate.length) addMismatch('Air date mismatch', `Air date: imported ${importedDate || 'unknown'}; no scheduled pledge placement exists on that date.`);
-      if (!sameIdentity.length) addMismatch('Title match problem', `Title: imported “${importedTitle}”; no scheduled placement has the same Program Library identity/title.`);
-      if (sameDate.length && Number.isFinite(importedStart) && !sameDate.some((candidate) => Number.isFinite(candidate.startMinutes) && candidate.startMinutes === importedStart)) {
-        const scheduledTimes = [...new Set(sameDate.map((candidate) => candidate.startMinutes).filter(Number.isFinite).map(preflightClockLabel))];
-        addMismatch('Air time mismatch', `Air time: imported ${preflightClockLabel(importedStart)}${scheduledTimes.length ? `; scheduled that day: ${scheduledTimes.join(', ')}` : ''}`);
-      }
-      if (ambiguous) addMismatch('Ambiguous schedule slot', 'More than one scheduled placement is plausible, so the imported row cannot be assigned confidently.');
-      if (!mismatchTypes.length) addMismatch('No unique scheduled match', 'No unique scheduled pledge placement could be identified for this imported result.');
-    }
-
-    return {
-      title: resolvedTitle || importedTitle,
-      programId: importedProgramId,
-      mismatchTypes,
-      detail: `${analysis?.schedule?.title || 'Fundraiser'} · imported ${importedDate || 'unknown date'}${Number.isFinite(importedStart) ? ` ${preflightClockLabel(importedStart)}` : ''} · $${importedDollars.toFixed(2)} · ${importedPledges} pledge${importedPledges === 1 ? '' : 's'} · ${parts.join(' · ')}`,
-      imported: {
-        title: importedTitle,
-        dateKey: importedDate,
-        startMinutes: Number.isFinite(importedStart) ? importedStart : null,
-        dollars: importedDollars,
-        pledges: importedPledges
-      },
-      scheduled: candidate ? {
-        title: candidate.title,
-        programId: candidate.programId,
-        dateKey: candidate.dateKey,
-        startMinutes: Number.isFinite(candidate.startMinutes) ? candidate.startMinutes : null,
-        dollars: Number.isFinite(candidate.savedDollars) ? candidate.savedDollars : null
-      } : null
-    };
+    const importedTitle=text(row.importedSourceTitle||row.title||'Unidentified imported result');
+    const resolvedTitle=text(row.title||importedTitle),date=text(row.dateKey||'');
+    const start=row.startMinutes==null?NaN:Number(row.startMinutes);
+    const dollars=Number(row.dollars||0),pledges=Number(row.pledges||0);
+    const pid=text(row.programId||''),hash=text(row.rowHash||'');
+    const schedule=analysis.schedule||{};
+    const placements=(schedule.placements||[]).map(p=>{
+      const lib=libraryForPlacement(p,indexes)||{};
+      return {dateKey:text(p.dateKey||p.date_key),start:placementStartMinutes(p),title:text(lib.title||p.programTitle||p.title||'Untitled'),pid:text(p.programId||p.program_id||lib.id||''),regular:Boolean(p.isNonPledge),hash:text(p.sourceAiringHash||p.source_airing_hash||'')};
+    });
+    const identity=p=>pid&&p.pid ? pid===p.pid : Boolean(lookupKey(p.title)&&lookupKey(p.title)===lookupKey(resolvedTitle));
+    const sameDay=placements.filter(p=>p.dateKey===date);
+    const exact=sameDay.filter(p=>Number.isFinite(start)&&p.start===start);
+    const sameTitle=sameDay.filter(identity);
+    const exactIdentity=exact.filter(identity);
+    const regular=exactIdentity.find(p=>p.regular);
+    const tags=[],notes=[];
+    const add=(tag,note)=>{tags.push(tag);notes.push(note);};
+    if(regular) add('Regular programming','The matching calendar block is marked non-pledge; not a missing pledge placement.');
+    else if(exactIdentity.length>1||(!exactIdentity.length&&sameTitle.length>1)||(!sameTitle.length&&exact.length>1)) add('Ambiguous schedule slot','Multiple relevant placements match the title or reported start time; review the correct airing.');
+    else if(exactIdentity.length===1) add('Attachment needs review','The calendar has the same program and start time, but the report row was not attached.');
+    else if(sameTitle.length===1) add('Air time differs','Same program scheduled at '+preflightClockLabel(sameTitle[0].start)+'; report says '+(Number.isFinite(start)?preflightClockLabel(start):'unknown time')+'.');
+    else if(exact.length===1) add('Different program at reported time','Calendar contains “'+exact[0].title+'” at this time; report says “'+importedTitle+'”.');
+    else if(!sameDay.length) add('No saved schedule on date','No calendar placement exists on this date.');
+    else add('Not on saved schedule','No matching title or placement at the reported start time. This could be routine programming, an omitted airing, or a report error.');
+    if(!pid) add('Unlinked library title','The imported result has no confirmed Program Library identity.');
+    const fingerprint=unmatchedReviewFingerprint(row);
+    const review=hash?schedule.meta?.preflightAiringReviews?.[hash]:null;
+    const reviewed=Boolean(review&&review.fingerprint===fingerprint&&['regular','report-only'].includes(review.disposition));
+    const classification=reviewed?(review.disposition==='regular'?'Confirmed regular programming':'Confirmed report-only result'):regular?'Matching regular programming':'';
+    return {title:resolvedTitle,programId:pid,mismatchTypes:tags,
+      detail:`${schedule.title||'Fundraiser'} · imported ${date||'unknown date'}${Number.isFinite(start)?' '+preflightClockLabel(start):''} · $${dollars.toFixed(2)} · ${pledges} pledge${pledges===1?'':'s'} · ${notes.join(' · ')}${reviewed?' · '+classification:''}`,
+      imported:{title:importedTitle,dateKey:date,startMinutes:Number.isFinite(start)?start:null,dollars,pledges},
+      review:{scheduleId:text(schedule.id),rowHash:hash,fingerprint,reviewed,classification,regular:Boolean(regular),disposition:reviewed?review.disposition:''}};
   }
 
   function uncoveredImportedGroups(schedules = [], airings = []) {
@@ -1723,6 +1659,7 @@
     add('missing-duration', 'Missing program durations', 'fail', missingDurations.length ? 'Programs without a saved schedule length or reliable Program Library runtime are excluded from $/hour analytics.' : 'Every scheduled program used by the reports has a usable duration.', missingDurations);
 
     const unmatchedPrograms = [];
+    const reviewedPrograms = [];
     const unmatchedStartTimes = new Map();
     const healthIndexes = buildLibraryIndexes(library);
     let nonSpecificRows = 0;
@@ -1735,8 +1672,9 @@
           return;
         }
         const diagnostic = preflightUnmatchedDiagnostic(row, analysis, healthIndexes);
+        if (diagnostic.review.reviewed || diagnostic.review.regular) { reviewedPrograms.push(diagnostic); return; }
         unmatchedPrograms.push(diagnostic);
-        const start = Number(diagnostic?.imported?.startMinutes);
+        const start = diagnostic.imported.startMinutes == null ? NaN : Number(diagnostic.imported.startMinutes);
         const bucket = Number.isFinite(start)
           ? Math.floor(((((start % 1440) + 1440) % 1440) / 30)) * 30
           : null;
@@ -1753,9 +1691,11 @@
     });
     add('unmatched-imported', 'Unmatched imported program results', 'fail', unmatchedPrograms.length
       ? 'Imported program results remain that cannot be assigned confidently to a saved schedule placement. Their dollars remain in fundraiser totals, but these rows are excluded from historical start-time performance.'
-      : 'All imported program-specific results are attributable; Non-Specific Pledges are intentionally excluded from this check.', unmatchedPrograms);
+      : 'No unresolved imported program results remain. Reviewed report-only results and routine programming are listed separately.', unmatchedPrograms);
     checks[checks.length - 1].startTimeBreakdown = [...unmatchedStartTimes.values()]
       .sort((a, b) => (Number.isFinite(a.startMinutes) ? a.startMinutes : 99999) - (Number.isFinite(b.startMinutes) ? b.startMinutes : 99999));
+
+    add('reviewed-imported','Reviewed / regular imported results','info','These results remain in fundraiser totals, but are not attributed to pledge timeslots. Reviewed decisions can be reopened.',reviewedPrograms);
 
     const duplicateRanges = (schedules || [])
       .filter((schedule) => !schedule?.reportOnly && Number(schedule?.duplicateRangeCount || 1) > 1)
@@ -1865,6 +1805,7 @@
     historicalRows,
     historicalRanking,
     missingDurationPrograms,
-    dataHealthReport
+    dataHealthReport,
+    unmatchedReviewFingerprint
   };
 });
