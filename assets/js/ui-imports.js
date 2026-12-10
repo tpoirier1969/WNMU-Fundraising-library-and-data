@@ -269,6 +269,7 @@
     if (exact) return exact;
 
     const importedTitleOnlyKey = importTitleKey(importedTitle);
+    if (new Set(['nature','nova','frontline','great performances','masterpiece','american experience']).has(importedTitleOnlyKey)) return null;
     const titleOnly = rules.find((rule) => importTitleKey(rule.importedTitle) === importedTitleOnlyKey);
     if (titleOnly) return titleOnly;
 
@@ -313,7 +314,7 @@
         importedNolaKey: importNolaCodeKey(importedNola || '')
       }));
     }
-    stored.push(upsertAliasRule(rules, {
+    if (!new Set(['nature','nova','frontline','great performances','masterpiece','american experience']).has(importTitleKey(importedTitle))) stored.push(upsertAliasRule(rules, {
       ...baseRule,
       id: utils.makeId('importrule'),
       matchScope: 'title',
