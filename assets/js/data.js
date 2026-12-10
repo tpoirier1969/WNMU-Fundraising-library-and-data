@@ -1450,7 +1450,7 @@
       onlineDollars: Number(row.schedule_data?.onlineDollars || 0) || 0,
       mailDollars: Number(row.schedule_data?.mailDollars || 0) || 0,
       goalDollars: Number(row.schedule_data?.goalDollars || row.schedule_data?.goal || 0) || 0,
-      meta: row.schedule_data?.meta || {}
+      meta: {...(row.schedule_data?.meta || {}),...(row.schedule_data?.mailTracked!=null?{mailTracked:row.schedule_data.mailTracked}:{}),...(row.schedule_data?.onlineTracked!=null?{onlineTracked:row.schedule_data.onlineTracked}:{})}
     }));
   }
 
