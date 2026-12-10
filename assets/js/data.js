@@ -1454,7 +1454,7 @@
     }));
   }
 
-  async function upsertScheduleRemote(schedule) {
+  async function upsertScheduleRemote(schedule, financialEdit = null) {
     const payload = {
       id: schedule.id,
       title: schedule.title,
@@ -1473,13 +1473,15 @@
         onlineDollars: Number(schedule.onlineDollars || 0) || 0,
         mailDollars: Number(schedule.mailDollars || 0) || 0,
         goalDollars: Number(schedule.goalDollars || 0) || 0,
-        meta: schedule.meta || {}
+        meta: schedule.meta || {},
+        ...(financialEdit?{financialEdit}: {})
       },
       updated_at: new Date().toISOString()
     };
-    const { error } = await state.client.from(constants.SCHEDULES_TABLE).upsert(payload);
+    const { data, error } = await state.client.from(constants.SCHEDULES_TABLE).upsert(payload).select('schedule_data,updated_at').single();
     if (error) throw error;
-    return true;
+    if (!data?.schedule_data) throw Error('Fundraiser save could not be verified.');
+    return data;
   }
 
   async function deleteScheduleRemote(scheduleId) {
