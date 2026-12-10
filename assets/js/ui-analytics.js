@@ -744,7 +744,11 @@
     return matches.length === 1 ? matches[0] : null;
   }
 
+  function explicitUnlinkedRow(row={}) {
+    return ['manual_unlinked','approved_unlinked'].includes(row.match_method)&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id;
+  }
   function resolveLibraryRow(row, indexes) {
+    if(explicitUnlinkedRow(row))return null;
     const id = text(firstNonEmpty(row.pledge_program_id, row.manual_match_program_id, row.program_id, row.programId, ''));
     const nola = nolaKey(firstNonEmpty(row.nola_code, row.nola, row.program_nola, ''));
     const title = lookupKey(firstNonEmpty(row.matched_library_title, row.program_title, row.title, row.imported_program_title, ''));
@@ -786,6 +790,7 @@
   }
 
   function findScheduleMatch(record, scheduleIndex) {
+    if(explicitUnlinkedRow(record.row))return null;
     const hashMatch = record.sourceAiringHash ? (scheduleIndex.hash.get(record.sourceAiringHash) || []) : [];
     if (hashMatch.length) return hashMatch.find((item) => item.breakMode) || hashMatch[0];
     const keys = [record.programId, record.nola ? nolaKey(record.nola) : '', lookupKey(record.title)].filter(Boolean);
@@ -942,6 +947,7 @@
     map.get(key).push(record);
   };
   airingRecords.forEach((record) => {
+    if(explicitUnlinkedRow(record.row))return;
     const hash = text(record.sourceAiringHash || record.row?.row_hash || '');
     if (hash) maps.hash.set(hash, record);
     const dateKey = text(record.dateKey || '');
@@ -2013,6 +2019,7 @@ function outlierSummary(values = []) {
     const selectedSecondaryTopic = state.secondaryTopicFilter || 'all';
     const sourceRecords = question.source === 'schedule' ? state.scheduleRecords : state.records;
     return sourceRecords.filter((record) => {
+      if (explicitUnlinkedRow(record.row) && questionId!=='fundraisers') return false;
       if (!recordInAnalyticsCohort(record)) return false;
       if (question.excludeNonSpecific && record.isNonSpecific) return false;
       if (searchKey && !lookupKey(`${record.title} ${record.importedTitle} ${record.nola}`).includes(searchKey)) return false;
@@ -3057,13 +3064,13 @@ function outlierSummary(values = []) {
     const latest = drives[0];
     const label = item => item.season + ' ' + item.year;
     const scope = new Set(selected.map(item => item.key));
-    const programRows = [...groupBy(state.records.filter(r => scope.has(r.filterDriveKey) && !r.isNonSpecific), programIdentityKey)]
+    const programRows = [...groupBy(state.records.filter(r => scope.has(r.filterDriveKey) && !r.isNonSpecific && !explicitUnlinkedRow(r.row)), programIdentityKey)]
       .map(([key,rows]) => summarizeGroup(groupDisplayTitle(rows,key),rows))
       .filter(row => !row.weak).sort((a,b) => b.median - a.median || b.dollars - a.dollars).slice(0,3);
     const topicRows = [...groupBy(state.scheduleRecords.filter(r => scope.has(r.filterDriveKey) && !r.isNonSpecific), r => r.topic)]
       .map(([title,rows]) => fundraiserBalancedRateSummary(title,rows))
       .filter(row => !row.weak).sort((a,b) => b.medianRate - a.medianRate || b.averageRate - a.averageRate).slice(0,3);
-    const history = historyRowsBase(state.records.filter(r => !r.isNonSpecific));
+    const history = historyRowsBase(state.records.filter(r => !r.isNonSpecific&&!explicitUnlinkedRow(r.row)));
     const declining = history.filter(row => !row.weak && row.firstChange < 0).sort((a,b) => a.firstChange - b.firstChange).slice(0,3);
     const returns = history.filter(row => !row.weak && row.pauseYears >= LONG_PAUSE_YEARS).sort((a,b) => b.pauseYears - a.pauseYears || b.last.total - a.last.total).slice(0,3);
     const today = localDateKey(new Date());
@@ -3416,6 +3423,7 @@ function outlierSummary(values = []) {
     const id = text(programId);
     const titleKey = lookupKey(title);
     return state.records.filter((record) => {
+      if(explicitUnlinkedRow(record.row))return false;
       if (id && (text(record.programOpenId) === id || text(record.programId) === id)) return true;
       return titleKey && lookupKey(record.title) === titleKey;
     }).sort((a, b) => (b.date?.getTime?.() || 0) - (a.date?.getTime?.() || 0));
