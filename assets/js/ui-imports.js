@@ -133,7 +133,7 @@
       const title = utils.normalizeText(importedTitle || '');
       const targetId = String(targetProgramId || '').trim();
       if (!title || !targetId) return;
-      const targetProgram = (state.rawRows || []).find((candidate) => String(derive.programId(candidate) || '').trim() === targetId) || null;
+      const targetProgram = importLibraryRows().find((candidate) => String(derive.programId(candidate) || '').trim() === targetId) || null;
       if (!targetProgram) return;
       const nola = matchScope === 'title_nola' ? utils.normalizeText(importedNola || '') : '';
       const rule = {
@@ -226,7 +226,7 @@
   function libraryNolaForProgramId(programId = '') {
     const id = String(programId || '').trim();
     if (!id) return '';
-    const row = (state.rawRows || []).find((candidate) => String(derive.programId(candidate) || '') === id);
+    const row = importLibraryRows().find((candidate) => String(derive.programId(candidate) || '') === id);
     return row ? (derive.nola(row) || '') : '';
   }
 
@@ -370,7 +370,16 @@
     libraryProgramOptionsByNeedle.clear();
   }
 
+  let importCanonicalRows = null;
+  async function refreshImportCanonicalRows() {
+    if (!state.client) return;
+    const rows=await App.data.fetchAllRows(App.constants.BASE_TABLE);
+    if (!Array.isArray(rows)||!rows.length) throw Error('The complete Program Library could not be loaded. Refresh pledge titles before reviewing.');
+    importCanonicalRows=rows;
+    clearLibraryProgramOptionsCache();
+  }
   function importLibraryRows() {
+    if (importCanonicalRows) return importCanonicalRows;
     const rows = new Map();
     for (const row of [...(state.rawRows || []), ...(state.baseRows || [])]) {
       const id = String(derive.programId(row) || '').trim();
@@ -1261,7 +1270,7 @@
         const remembered=rule && !new Set(['nature','nova','frontline','great performances','masterpiece','american experience']).has(importTitleKey(importedTitle))
           && importTitleKey(rule.importedTitle)===importTitleKey(importedTitle)
           && importNolaCodeKey(rule.importedNola||'')===importNolaCodeKey(importedCode)
-          ? (state.rawRows||[]).find(row=>String(derive.programId(row)||'')===String(rule.targetProgramId||'')):null;
+          ? importLibraryRows().find(row=>String(derive.programId(row)||'')===String(rule.targetProgramId||'')):null;
         if (remembered) return {program:remembered,matchMethod:'saved_title_rule',matchReason:'Matched from an explicit saved title/NOLA correction.'};
         return {program:null,matchMethod:'unmatched',matchReason:conflict,rejectedNola:true};
       }
@@ -1277,7 +1286,7 @@
     }
     const aliasRule = findAliasRuleForRow({ station, imported_program_title: importedTitle, nola_code: importedCode });
     if (aliasRule) {
-      const target = (state.rawRows || []).find((row) => String(derive.programId(row) || '').trim() === String(aliasRule.targetProgramId || '').trim()) || null;
+      const target = importLibraryRows().find((row) => String(derive.programId(row) || '').trim() === String(aliasRule.targetProgramId || '').trim()) || null;
       if (target) {
         const scopeLabel = aliasRule.matchScope === 'title' ? 'saved import-title rule' : 'saved import-title/NOLA rule';
         return { program: target, matchMethod: 'saved_title_rule', matchReason: `Matched from a ${scopeLabel}.` };
@@ -1685,8 +1694,7 @@
     try {
       // Never make a no-match decision using a partially loaded or filtered library.
       if (state.client) {
-        await App.data.refreshRawRows();
-        clearLibraryProgramOptionsCache();
+        await refreshImportCanonicalRows();
       }
       if (!importLibraryRows().length) throw Error('Program Library is not loaded. Refresh pledge titles before analyzing this report.');
       const libraryLookup = buildLibraryLookup();
@@ -1904,7 +1912,7 @@
     renderActions();
   }
 
-  function openImportAiringReview(rows, successMessage, tone) {
+  function openImportAiringReview(rows, successMessage, tone, quarantinedCount=0) {
     const dates = [...new Set(rows.map(row=>reconciliationDate(row)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
     if (!dates.length) return false;
     const token = utils.makeId('review');
@@ -1918,11 +1926,11 @@
       if(event.origin!==window.location.origin||event.source!==frame.contentWindow||event.data?.type!=='wnmu-import-review-status'||event.data.token!==token)return;
       const n=event.data.remaining;
       if(!Number.isInteger(n)||n<0)return;
-      remaining=n;finish.disabled=n!==0;status.textContent=n?n+' unresolved airing finding'+(n===1?'':'s'):'Airing reconciliation passed';
+      remaining=n;finish.disabled=n!==0||quarantinedCount>0;status.textContent=(n?n+' unresolved airing finding'+(n===1?'':'s'):'Airing reconciliation passed')+(quarantinedCount?' · '+quarantinedCount+' title matches still pending in import batch':'');
     };
     window.addEventListener('message',receive);
     async function closeReview(complete) {
-      if(complete&&remaining!==0)return;
+      if(complete&&(remaining!==0||quarantinedCount>0))return;
       window.removeEventListener('message',receive);
       sessionStorage.removeItem('wnmu-import-review:'+token);
       dialog.close();dialog.remove();
@@ -2142,7 +2150,7 @@
       App.performanceUi?.renderAll();
       setImportInProgress(false);
       try {
-        if (!openImportAiringReview(importableRows, success, finalTone)) promptToClearBatchAfterImport(success, finalTone);
+        if (!openImportAiringReview(importableRows, success, finalTone, quarantinedCount) && !quarantinedCount) promptToClearBatchAfterImport(success, finalTone);
       } catch (reviewError) {
         const message=success+' Airing review could not open. Results were saved; use Data Health. '+(reviewError.message||reviewError);
         setResultBanner(message,'warn');setStatus(message,'warn');
@@ -2681,7 +2689,7 @@
     rows.forEach((row) => {
       row.pending_manual_match_program_id = targetId || '';
       const targetRow = targetId
-        ? (state.rawRows || []).find((candidate) => String(derive.programId(candidate) || '') === targetId)
+        ? importLibraryRows().find((candidate) => String(derive.programId(candidate) || '') === targetId)
         : null;
       row.pending_manual_match_label = targetRow ? (derive.title(targetRow) || '') : '';
     });
@@ -2851,7 +2859,7 @@
       setStatus('Refreshing pledge-library titles from Supabase without clearing the current import batch…');
       if (els.importRefreshLibraryButton) els.importRefreshLibraryButton.disabled = true;
       await App.data.refreshRawRows();
-      clearLibraryProgramOptionsCache();
+      await refreshImportCanonicalRows();
       App.listUi?.buildFilterOptions?.();
       const nextCount = state.rawRows?.length || 0;
       const result = refreshUnmatchedRowsAgainstCurrentLibrary();
@@ -3055,7 +3063,7 @@
       setNotice(`This unmatched row has no usable pledge-library NOLA, so it cannot create a new pledge title yet.${extra}`, 'warn');
       return;
     }
-    const existing = (state.rawRows || []).find((row) => utils.normalizeLookupKey(derive.nola(row)) === utils.normalizeLookupKey(nola));
+    const existing = importLibraryRows().find((row) => utils.normalizeLookupKey(derive.nola(row)) === utils.normalizeLookupKey(nola));
     if (existing) {
       syncPendingManualMatch(rowHash, derive.programId(existing));
       applyManualMatchToGroup(rowHash, derive.programId(existing));
@@ -3466,8 +3474,7 @@
       return false;
     }
     if (!imp().ready) {
-      await App.data.refreshRawRows();
-      clearLibraryProgramOptionsCache();
+      await refreshImportCanonicalRows();
       await loadRememberedAliasRules();
       imp().reportTotalsByFile = utils.storageGet(IMPORT_REPORT_TOTALS_STORAGE_KEY, {});
       await refreshTableStatus({ silent: true });
