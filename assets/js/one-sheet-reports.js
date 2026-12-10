@@ -2359,12 +2359,35 @@
     setStatus('Airing review saved. Imported financial records are unchanged.');
   }
 
+  async function correctPreflightLibraryMatch(item,selectedId) {
+    const source=preflightReviewSource(item),library=state.indexes.byId.get(String(selectedId));
+    if(!source||!library||!source.row_hash||!source.id)throw Error('Choose a valid library record for a unique imported row.');
+    const {data:rows,error}=await state.client.from('pledge_program_airings_v2').select('*').eq('row_hash',source.row_hash);
+    if(error)throw error;
+    if(rows?.length!==1)throw Error('The source row is missing or duplicated. Refresh Preflight.');
+    const live=rows[0];
+    const fields=['id','updated_at','program_id','pledge_program_id','manual_match_program_id','air_date','air_time','imported_program_title','dollars','pledge_count'];
+    if(fields.some(k=>String(live[k]??'')!==String(source[k]??'')))throw Error('The source row changed or represents multiple observations. Refresh and review.');
+    if(!window.confirm('Link the imported title “'+(live.imported_program_title||live.title)+'” to “'+library.title+'”? This changes the library identity only, not the original report title, dates, money, or schedule.'))return;
+    const id=Number(library.id);
+    if(!Number.isSafeInteger(id)||id<=0)throw Error('Invalid Program Library ID.');
+    const now=new Date().toISOString();
+    const changes={program_id:id,pledge_program_id:String(id),manual_match_program_id:id,title:library.title,program_title:library.title,matched_library_title:library.title,nola_code:library.nola_code||null,match_method:'manual_library',match_reason:'Reviewed in Data Health / Preflight.',manual_match_label:library.title,is_manual_match:true,matched_at:now,updated_at:now,title_mismatch_flag:A.lookupKey(live.imported_program_title||live.title)!==A.lookupKey(library.title)};
+    let query=state.client.from('pledge_program_airings_v2').update(changes).eq('id',live.id).eq('row_hash',live.row_hash);
+    query=live.updated_at==null?query.is('updated_at',null):query.eq('updated_at',live.updated_at);
+    const result=await query.select('id');
+    if(result.error)throw result.error;
+    if(result.data?.length!==1)throw Error('The source row changed or write access was denied.');
+    closePreflightAiringReview();await loadData();renderPreflightReport();setStatus('Library match corrected. Original report and revenue retained.');
+  }
+
   function openPreflightAiringReview(item) {
     closePreflightAiringReview();
     const source=preflightReviewSource(item);
     const schedule=state.schedules.find(s=>s.id===item.review?.scheduleId);
     const editable=Boolean(source&&schedule&&!schedule.reportOnly&&item.review?.rowHash);
     const p=editable?preflightReviewPlacement(item,source,schedule):null;
+    const libraryChoices=source&&source.id ? '<div style="margin-top:1rem"><label>Correct Program Library match <select data-review-library><option value="">Select the correct program…</option>'+state.library.slice().sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''))).map(row=>'<option value="'+escapeHtml(String(row.id))+'"'+(String(row.id)===item.programId?' selected':'')+'>'+escapeHtml((row.title||'Untitled')+(row.nola_code?' · '+row.nola_code:'')+' · #'+row.id)+'</option>').join('')+'</select></label> <button type="button" class="report-button" data-save-review-library>Save corrected match</button></div>':'';
     const modal=document.createElement('div');
     modal.id='preflight-airing-review';
     modal.className='preflight-program-editor-backdrop';
@@ -2372,7 +2395,7 @@
       ? '<button type="button" class="report-button" data-review-action="undo">Reopen issue</button>'
       : (p?'<button type="button" class="report-button primary" data-review-action="add">Add confirmed airing to calendar</button>':'')+
         '<button type="button" class="report-button" data-review-action="regular">Confirm regular programming</button><button type="button" class="report-button" data-review-action="report-only">Keep as report-only result</button>';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose a disposition only after confirming what aired. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="'+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+'" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose a disposition only after confirming what aired. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="'+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+'" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div>'+libraryChoices+'<p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
@@ -2383,6 +2406,12 @@
       catch(error){const status=modal.querySelector('[data-review-status]');if(status)status.textContent=error.message||String(error);}
       finally{buttons.forEach(b=>b.disabled=false);}
     }));
+    modal.querySelector('[data-save-review-library]')?.addEventListener('click',async(event)=>{
+      const button=event.currentTarget;button.disabled=true;
+      try{await correctPreflightLibraryMatch(item,modal.querySelector('[data-review-library]').value);}
+      catch(error){modal.querySelector('[data-review-status]').textContent=error.message||String(error);}
+      finally{button.disabled=false;}
+    });
     modal.querySelector('[data-review-close]').focus();
   }
 
