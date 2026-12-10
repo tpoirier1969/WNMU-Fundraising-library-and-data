@@ -1323,6 +1323,30 @@
     return state.schedulingWarmupPromise;
   }
 
+  // Data Health links target a saved fundraiser, optionally an exact existing airing.
+  // Never open or edit another fundraiser if the requested ID cannot be found.
+  function openPreflightScheduleTarget() {
+    if (state.activeWorkspace!=='scheduling') return;
+    const url=new URL(window.location.href),id=url.searchParams.get('scheduleId');
+    if(!id)return;
+    const date=url.searchParams.get('slotDate'),raw=url.searchParams.get('slotMinutes');
+    ['scheduleId','slotDate','slotMinutes'].forEach(key=>url.searchParams.delete(key));
+    window.history.replaceState(window.history.state,'',url.href);
+    if(!activateScheduleById(id,{focusCalendar:true})){
+      setNotice('Requested fundraiser could not be opened. No edits were made.','warn');
+      return;
+    }
+    if(!date||raw===null)return;
+    const minutes=Number(raw),schedule=getActiveSchedule();
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isInteger(minutes)||minutes<0||minutes>=1440)return;
+    const exact=(schedule.placements||[]).filter(p=>p.dateKey===date&&Number(p.startMinutes)===minutes);
+    if(exact.length!==1){
+      setNotice('The referenced airing is not uniquely present in this fundraiser. Review the calendar before editing.','warn');
+      return;
+    }
+    openScheduleModal({dateKey:date,minutes,key:date+'|'+minutes});
+  }
+
   async function ensureReady() {
     ensureScheduleAdvisorPeers();
     const needsClientReload = Boolean(state.client && !schedulesLoadedWithClient);
@@ -1336,6 +1360,7 @@
     renderHomeDriveSummary();
     await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
     renderAll();
+    openPreflightScheduleTarget();
 
     if (!state.performance?.ready && !state.scheduleExpectationLoading && App.performanceUi?.refreshData) {
       requestScheduleExpectationData();
