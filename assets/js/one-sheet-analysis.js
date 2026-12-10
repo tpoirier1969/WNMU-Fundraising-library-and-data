@@ -107,6 +107,7 @@
     const endDate = text(row.end_date || data.endDate);
     const onlineDollars = Number(data.onlineDollars ?? row.online_dollars ?? row.onlineDollars ?? 0) || 0;
     const mailDollars = Number(data.mailDollars ?? row.mail_dollars ?? row.mailDollars ?? 0) || 0;
+    const historicalMailNA=Boolean(endDate&&endDate<dateKey(new Date())&&mailDollars===0&&data.mailTracked==null&&meta.mailTracked==null);
     const start = parseDate(startDate);
     return {
       id: text(row.id || data.id),
@@ -122,7 +123,7 @@
       onlineTracked: Boolean(data.onlineTracked ?? meta.onlineTracked ?? onlineDollars > 0),
       mailTracked: Boolean(data.mailTracked ?? meta.mailTracked ?? mailDollars > 0),
       onlineTrackedExplicit: data.onlineTracked !== undefined || meta.onlineTracked !== undefined,
-      mailTrackedExplicit: data.mailTracked !== undefined || meta.mailTracked !== undefined,
+      mailTrackedExplicit: data.mailTracked != null || meta.mailTracked != null || historicalMailNA,
       meta,
       season: seasonForDate(startDate),
       year: start?.getFullYear() || 0
@@ -526,6 +527,29 @@
     return sameDayIdentity.length === 1 ? sameDayIdentity[0] : null;
   }
 
+  function staleZeroResolution(schedule, placement, airings, indexes, today=dateKey(new Date())) {
+    const hash=text(placement?.sourceAiringHash||placement?.source_airing_hash||'');
+    const date=text(placement?.dateKey||placement?.date_key||'');
+    const start=placementStartMinutes(placement||{});
+    const amount=placement?.importedBroadcastDollars;
+    if(!hash||!date||!Number.isFinite(start)||!schedule?.endDate||schedule.endDate>=today||placement.isNonPledge||placement.isPlaceholder||amount==null||amount===''||Number(amount)!==0)return null;
+    if(['importedPledges','importedBroadcastPledges','manualBroadcastDollars','manualPledgeCount','actualDollars','broadcastDollars','dollars','pledgeDollars','pledges','pledgeCount'].some(key=>placement[key]!=null&&placement[key]!==''&&Number(placement[key])!==0))return null;
+    const rows=importedRowsForSchedule(schedule,airings);
+    if(!rows.length||rows.some(row=>text(row.row_hash)===hash))return null;
+    const sameSlot=rows.filter(row=>importedDateKey(row)===date&&importedStartMinutes(row)===start);
+    const lib=libraryForPlacement(placement,indexes);
+    const pid=text(placement.programId||placement.program_id||lib?.id);
+    const exact=sameSlot.filter(row=>!explicitlyUnlinked(row)&&pid&&text(row.manual_match_program_id||row.pledge_program_id||row.program_id)===pid);
+    if(exact.length===1&&sameSlot.length===1){
+      const row=exact[0], replacement=text(row.row_hash);
+      if(!replacement||Number(row.dollars??row.contribution_amount??0)!==0||Number(row.pledge_count||row.pledges||0)!==0)return null;
+      if((schedule.placements||[]).some(p=>p!==placement&&(text(p.sourceAiringHash||p.source_airing_hash)===replacement||(!p.isNonPledge&&text(p.dateKey||p.date_key)===date&&placementStartMinutes(p)===start&&text(p.programId||p.program_id)===pid))))return null;
+      return {kind:'relink',row};
+    }
+    if(sameSlot.length)return null;
+    if(importedRowForPlacement({...placement,sourceAiringHash:'',source_airing_hash:''},new Set(),rows,indexes))return null;
+    return {kind:'manual'};
+  }
   function importedDateHasResults(date = '', importedRows = []) {
     const wanted = text(date);
     return Boolean(wanted && (importedRows || []).some((row) => importedDateKey(row) === wanted));
@@ -1726,15 +1750,17 @@
 
     const airingHashes = new Set((airings || []).map((row) => text(row?.row_hash)).filter(Boolean));
     const staleHashes = [];
+    const staleIndexes=buildLibraryIndexes(library);
     (schedules || []).forEach((schedule) => {
       (schedule?.placements || []).forEach((placement) => {
         const hash = text(placement?.sourceAiringHash || placement?.source_airing_hash || '');
         if (!hash || airingHashes.has(hash)) return;
+        const zeroFix=staleZeroResolution(schedule,placement,airings,staleIndexes);
         staleHashes.push({
           title: text(placement?.programTitle || placement?.program_title || placement?.title || 'Untitled program'),
           programId: text(placement?.programId || placement?.program_id || ''),
-          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes},
-          detail: `${schedule.title || 'Fundraiser'} · ${text(placement?.dateKey || placement?.date_key || '?')}`
+          repair: {type:'stale-link',scheduleId:schedule.id,placementId:placement.id,rowHash:hash,dateKey:placement.dateKey,startMinutes:placement.startMinutes,programId:text(placement.programId||placement.program_id),zeroFix:zeroFix?.kind||''},
+          detail: `${schedule.title || 'Fundraiser'} · ${text(placement?.dateKey || placement?.date_key || '?')} · saved result ${placement.importedBroadcastDollars==null||placement.importedBroadcastDollars===''?'unknown':'$'+Number(placement.importedBroadcastDollars).toFixed(2)}`
         });
       });
     });
@@ -1808,6 +1834,7 @@
     libraryRuntimeMinutes,
     placementDuration,
     placementResult,
+    staleZeroResolution,
     analyzeSchedule,
     dollarsPerHour,
     pledgesPerHour,
