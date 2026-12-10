@@ -2487,6 +2487,66 @@
     if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
     closePreflightAiringReview();await loadData();renderPreflightReport();setStatus(resolution.kind==='relink'?'Reconnected to the current zero-dollar report row.':'Stale link removed; confirmed manual zero saved. No report totals changed.');
   }
+  function recoveryPlacement(schedule,repair) {
+    const matches=(schedule?.placements||[]).filter(p=>String(p.sourceAiringHash||p.source_airing_hash||'')===repair.rowHash&&(!repair.placementId||String(p.id)===String(repair.placementId))&&String(p.dateKey)===String(repair.dateKey)&&Number(p.startMinutes)===Number(repair.startMinutes)&&String(p.programId||p.program_id||'')===repair.programId);
+    return matches.length===1?matches[0]:null;
+  }
+  function recoveryClock(minutes) {
+    return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')+':00';
+  }
+  function staleRecoveryMarkup(repair,schedule) {
+    const p=recoveryPlacement(schedule,repair);
+    if(!p)return '<p>The placement changed. Refresh this check.</p>';
+    const plan=A.staleLinkRecoveryPlan(schedule,p,state.airings,state.indexes);
+    const heading='<h3>Recover the exact airing</h3><p>'+escapeHtml(p.dateKey+' · '+recoveryClock(Number(p.startMinutes))+' · '+p.programTitle+' · saved '+money(Number(p.importedBroadcastDollars||0)))+'</p>';
+    if(plan.kind==='blocked')return heading+'<p>'+escapeHtml(plan.reason)+'</p>'+((plan.candidates||[]).map(row=>'<p>'+escapeHtml(A.importedTitle(row)+' · '+(row.air_time||'')+' · '+money(Number(row.dollars||0)))+'</p>').join(''));
+    if(plan.kind==='relink')return heading+'<p>Current report: '+escapeHtml(A.importedTitle(plan.row)+' · '+money(Number(plan.row.dollars||0))+' · '+String(plan.row.pledge_count??'unknown')+' pledges')+'</p><button type="button" class="report-button primary" data-stale-recover="relink">Relink existing report result</button>';
+    const stations=[...new Set(state.airings.filter(row=>row.source_file_name===p.sourceName).map(row=>row.station).filter(Boolean))];
+    const input=(label,key,value,type='text',extra='')=>'<label style="display:block">'+label+'<input style="display:block;width:min(100%,360px);box-sizing:border-box" data-recovery-field="'+key+'" type="'+type+'" value="'+escapeHtml(String(value??''))+'" '+extra+'></label>';
+    return heading+'<p>No current report row occupies this slot. Restore just this verified source entry, using the original report. The saved source link will be reused; the remaining report records will not be changed.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">'+
+      input('Original report title','title','')+input('Original NOLA','nola',plan.library.nola_code||'')+input('Report station','station',stations.length===1?stations[0]:'')+input('Report dollars','dollars',p.importedBroadcastDollars,'number','min="0" step="0.01"')+input('Pledges','pledges','','number','min="0" step="1"')+input('Report minutes','minutes','','number','min="0" step="1"')+input('Sustainers (if recorded)','sustainers','','number','min="0" step="1"')+input('Source report filename','file',p.sourceName||'')+input('Verification / source note','note','')+'</div><p><label><input type="checkbox" data-recovery-verified> I verified these values against the source report.</label></p><button type="button" class="report-button primary" data-stale-recover="restore">Restore verified report result</button>';
+  }
+  function recoverySourcePayload(plan,p,schedule,fields) {
+    const required=['title','nola','station','dollars','pledges','minutes','file','note'];
+    if(required.some(key=>!String(fields[key]??'').trim()))throw Error('Enter all required source details and a verification note. Sustainers may be blank if not reported.');
+    const dollars=Number(fields.dollars),pledges=Number(fields.pledges),minutes=Number(fields.minutes),sustainers=String(fields.sustainers??'').trim()===''?null:Number(fields.sustainers);
+    if(!Number.isFinite(dollars)||dollars<0||![pledges,minutes].every(n=>Number.isInteger(n)&&n>=0)||sustainers!==null&&(!Number.isInteger(sustainers)||sustainers<0||sustainers>pledges))throw Error('Check the amounts and whole-number counts.');
+    const pid=Number(plan.library.id),time=recoveryClock(plan.start),now=new Date().toISOString();
+    if(!Number.isSafeInteger(pid)||pid<=0)throw Error('Invalid library identity.');
+    const title=fields.title.trim(),nola=fields.nola.trim(),station=fields.station.trim();
+    return {row_hash:plan.hash,program_id:pid,pledge_program_id:String(pid),manual_match_program_id:pid,title:plan.library.title,program_title:plan.library.title,matched_library_title:plan.library.title,imported_program_title:title,nola_code:plan.library.nola_code||null,station,air_date:plan.date,air_time:time,dollars:Math.round(dollars*100)/100,pledge_count:pledges,program_minutes:minutes,sustainer_count:sustainers,source_file_name:fields.file.trim(),source_report_type:'airings',import_batch_id:p.sourceImportBatchId||null,fundraiser_label:p.fundraiserLabel||schedule.title,drive_start_date:schedule.startDate,drive_end_date:schedule.endDate,match_method:'schedule_verified',match_reason:'Restored verified missing report row in Data Health: '+fields.note.trim(),title_mismatch_flag:A.lookupKey(title)!==A.lookupKey(plan.library.title),is_manual_match:true,manual_match_label:plan.library.title,matched_at:now,updated_at:now,raw_payload:{station,air_date:plan.date,air_time:time,nola,program_title:title,dollars:Math.round(dollars*100)/100,pledges,program_minutes:minutes,sustainers,recovery:{kind:'verified_report_transcription',previous_hash:plan.hash,verified_at:now,verification_note:fields.note.trim()}}};
+  }
+  async function saveStaleRecovery(repair,action,fields={}) {
+    const {data:latest,error}=await state.client.from('pledge_fundraiser_schedules').select('*').eq('id',repair.scheduleId).maybeSingle();
+    if(error)throw error;
+    if(!latest)throw Error('Fundraiser not found.');
+    const schedule=A.normalizeSchedule(latest),p=recoveryPlacement(schedule,repair);
+    if(!p)throw Error('The airing changed. Refresh checks.');
+    const [raw,library,schedules]=await Promise.all([fetchAll('pledge_program_airings_v2','*','air_date'),fetchAll('pledge_programs_v2','*'),fetchAll('pledge_fundraiser_schedules','id,start_date,end_date,schedule_data')]);
+    const current=A.canonicalizeImportedAirings(raw),plan=A.staleLinkRecoveryPlan(schedule,p,current,A.buildLibraryIndexes(library));
+    if(plan.kind!==action)throw Error(plan.reason||'Source availability changed. Refresh checks.');
+    if(action==='restore'){
+      if(raw.some(row=>String(row.row_hash||'')===repair.rowHash||A.importedDateKey(row)===plan.date&&A.importedStartMinutes(row)===plan.start&&!isNonSpecificLabel(A.importedTitle(row))))throw Error('An underlying source row already exists at this time. Refresh or reconcile it instead.');
+      if(schedules.some(s=>s.id!==latest.id&&(s.schedule_data?.placements||[]).some(x=>String(x.sourceAiringHash||x.source_airing_hash||'')===repair.rowHash)))throw Error('Another fundraiser refers to this source. Resolve ownership first.');
+      const payload=recoverySourcePayload(plan,p,schedule,fields);
+      if(!window.confirm('Restore the verified source result of '+money(payload.dollars)+' and '+payload.pledge_count+' pledges for '+plan.library.title+'? This adds the missing report record, not a second calendar airing.'))return;
+      const {data:unchanged,error:checkError}=await state.client.from('pledge_fundraiser_schedules').select('id').eq('id',latest.id).eq('updated_at',latest.updated_at).maybeSingle();
+      if(checkError||!unchanged)throw Error('The fundraiser changed. Refresh and retry.');
+      const result=await state.client.from('pledge_program_airings_v2').insert(payload).select('id,row_hash');
+      if(result.error)throw result.error;
+      if(result.data?.length!==1)throw Error('The restored result could not be verified.');
+    } else {
+      const row=plan.row;
+      if(schedules.some(s=>s.id!==latest.id&&(s.schedule_data?.placements||[]).some(x=>String(x.sourceAiringHash||x.source_airing_hash||'')===String(row.row_hash))))throw Error('Replacement source already belongs to another fundraiser.');
+      if(!window.confirm('Reconnect this airing to the current report result of '+money(Number(row.dollars||0))+'? No report dollars will be edited.'))return;
+      const now=new Date().toISOString(),data=latest.schedule_data||{};
+      const next={...data,placements:schedule.placements.map(x=>x===p?{...x,sourceAiringHash:row.row_hash,source_airing_hash:'',importedFromReport:true,sourceLabel:'Imported report',sourceName:row.source_file_name||'',sourceImportBatchId:row.import_batch_id||'',importedBroadcastDollars:Number(row.dollars||0),importedPledges:Number(row.pledge_count||0),importedBroadcastPledges:Number(row.pledge_count||0),resultEvidenceStatus:'confirmed_report_row',staleSourceRepair:{previousHash:repair.rowHash,repairedAt:now,method:'relink'}}:x)};
+      const result=await state.client.from('pledge_fundraiser_schedules').update({schedule_data:next,updated_at:now}).eq('id',latest.id).eq('updated_at',latest.updated_at).select('id');
+      if(result.error)throw result.error;
+      if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
+    }
+    closePreflightAiringReview();await loadData();renderPreflightReport();setStatus(action==='restore'?'Verified report row restored. Fundraiser and program totals recalculated.':'Current report result relinked. No source revenue edited.');
+  }
   async function savePreflightManualResult(repair,dollars,pledges) {
     if(!Number.isFinite(dollars)||dollars<0||!Number.isInteger(pledges)||pledges<0)throw Error('Enter nonnegative dollars and a whole number of pledges.');
     const {data:latest,error}=await state.client.from('pledge_fundraiser_schedules').select('*').eq('id',repair.scheduleId).maybeSingle();
@@ -2519,19 +2579,29 @@
       'duplicate-review':'These are the separate saved records sharing the date range. Compare their contents and retain the authoritative record using the Scheduler. No automatic deletion or merge is performed.',
       'manual-result':'Enter the confirmed Broadcast result for this exact airing. Use Confirm $0 only if you have verified that no donations were received.',
       'duration-review':'Correct the program runtime in the Library or the actual airing length in the Scheduler. Do not estimate an unknown duration.',
-      'stale-link':'Use the one-click zero repair for verified zero results; nonzero or conflicting source results need individual review.',
+      'stale-link':'Reconnect an existing report row, or restore a missing verified result below. Do not reimport the entire report.',
       'import-review':'Open the imported-row match review and select the correct Library record. Do not merge distinct titles based on a shared series code.',
       'channel-tracking':'Choose whether this channel was actually tracked for this fundraiser. The existing $0 amount is unchanged.'
     };
     const channel=repair.type==='channel-tracking'&&schedules.length===1;
     const manual=repair.type==='manual-result'&&schedules.length===1;
+    const stale=repair.type==='stale-link'&&schedules.length===1;
     const modal=document.createElement('div');modal.id='preflight-airing-review';modal.className='preflight-program-editor-backdrop';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">N/A — not tracked</button>':'')+(manual?'<button type="button" class="report-button primary" data-manual-zero>Confirm $0</button> <label>Broadcast $ <input type="number" min="0" step="0.01" data-manual-dollars style="width:100px"></label> <label>Pledges <input type="number" min="0" step="1" data-manual-pledges style="width:80px"></label> <button type="button" class="report-button" data-manual-save>Save confirmed result</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">N/A — not tracked</button>':'')+(manual?'<button type="button" class="report-button primary" data-manual-zero>Confirm $0</button> <label>Broadcast $ <input type="number" min="0" step="0.01" data-manual-dollars style="width:100px"></label> <label>Pledges <input type="number" min="0" step="1" data-manual-pledges style="width:80px"></label> <button type="button" class="report-button" data-manual-save>Save confirmed result</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div>'+(stale?staleRecoveryMarkup(repair,schedules[0]):'')+'<p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
     modal.querySelector('[data-review-refresh]').addEventListener('click',async()=>{closePreflightAiringReview();await loadData();renderPreflightReport();});
     modal.querySelector('[data-review-program]')?.addEventListener('click',()=>{closePreflightAiringReview();openPreflightProgramEditor(item.programId,item.title);});
+    modal.querySelector('[data-stale-recover]')?.addEventListener('click',async event=>{
+      const button=event.currentTarget,action=button.dataset.staleRecover,status=modal.querySelector('[data-review-status]'),fields={};
+      if(action==='restore'&&!modal.querySelector('[data-recovery-verified]')?.checked){status.textContent='Verify the original report before restoring its result.';return;}
+      modal.querySelectorAll('[data-recovery-field]').forEach(el=>{fields[el.dataset.recoveryField]=el.value;});
+      button.disabled=true;
+      try{await saveStaleRecovery(repair,action,fields);}
+      catch(error){status.textContent=error.message||String(error);}
+      finally{button.disabled=false;}
+    });
     if(manual) {
       const save=async(zero)=>{
         const status=modal.querySelector('[data-review-status]');
