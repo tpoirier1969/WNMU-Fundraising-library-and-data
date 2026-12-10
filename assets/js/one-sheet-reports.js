@@ -2454,7 +2454,7 @@
     if(!latest)throw Error('The fundraiser is unavailable. Refresh Preflight.');
     const data=latest.schedule_data||{},key=repair.channel+'Tracked',amount=Number(data[repair.channel+'Dollars']||0);
     if(amount!==0||data[key]!==undefined||data.meta?.[key]!==undefined)throw Error('Channel tracking or amount has changed. Refresh and review.');
-    const next={...data,[key]:tracked,meta:{...(data.meta||{}),[key]:tracked}};
+    const next={...data,financialEdit:{expectedRevision:Number(data.meta?.financialRevision||0),patch:{[key]:tracked}}};
     const result=await state.client.from('pledge_fundraiser_schedules').update({schedule_data:next,updated_at:new Date().toISOString()}).eq('id',latest.id).eq('updated_at',latest.updated_at).select('id');
     if(result.error)throw result.error;
     if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
