@@ -3375,7 +3375,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function findPlacementForSlot(schedule,slotKey) {
     const [dateKey,minutesRaw]=String(slotKey).split('|');
     const minutes=Number(minutesRaw||0);
-    return findPlacementOverlap(schedule,dateKey,minutes,minutes+1);
+    const exact=(schedule?.placements||[]).find(p=>p?.dateKey===dateKey && Number(p.startMinutes)===minutes);
+    return exact || findPlacementOverlap(schedule,dateKey,minutes,minutes+1);
   }
 
   function findPlacementById(schedule, placementId) {
@@ -5147,7 +5148,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         body.push(`
           <button type="button" class="schedule-slot ${isWeekendDateKey(actualDateKey) ? 'weekend' : ''}${overlapRow?' schedule-overlap-row':''}${guideClass}${rowHighlightClass}${fundraisingWindowClass} ${state.selectedScheduleSlot?.key === slotKey ? 'selected' : ''} ${editable ? '' : 'viewer-only'}" data-slot-key="${utils.escapeHtml(slotKey)}" data-date-key="${utils.escapeHtml(actualDateKey)}" data-display-date-key="${utils.escapeHtml(displayDateKey)}" data-minutes="${actualMinutes}" data-display-minutes="${minutes}"${fundraisingWindowTitle ? ` title="${utils.escapeHtml(fundraisingWindowTitle)}"` : ''}>
             ${fundraisingWindowMark?.isStart ? `<span class="schedule-fundraising-window-tag"><strong>${utils.escapeHtml(fundraisingWindowPriorityLabel(fundraisingWindowMark.window.priority))}</strong>${fundraisingWindowMark.window.note ? `<span class="schedule-fundraising-window-note">${utils.escapeHtml(fundraisingWindowMark.window.note)}</span>` : ''}</span>` : ''}
-            ${isStart ? `<span title="${utils.escapeHtml(placement.programTitle)}" draggable="${editable ? 'true' : 'false'}" class="schedule-placement ${klass} ${editable ? '' : 'locked'}" data-placement-id="${utils.escapeHtml(placement.id)}" data-date-key="${utils.escapeHtml(placement.dateKey)}" data-minutes="${placement.startMinutes}" data-live-break="${breakMode === BREAK_MODES.LIVE ? 'true' : 'false'}" data-break-mode="${utils.escapeHtml(breakMode)}" style="${style}">${workflowChecks}${breakModeBadge}${placementTitleHtml}<span>${placement.continuesFromPrevious?'Continued · ':''}${subtitleBits.join(' · ')}${placement.continuesBeyondView?' · Continues…':''}</span>${placementNoteHtml}${manualResultBadge}${expectationBadge}</span>` : ''}
+            ${isStart ? `<span title="${utils.escapeHtml(placement.programTitle)}" draggable="${editable ? 'true' : 'false'}" class="schedule-placement ${klass} ${placement.overlapCopy?'schedule-placement-overlap-copy':''} ${editable ? '' : 'locked'}" data-placement-id="${utils.escapeHtml(placement.id)}" data-date-key="${utils.escapeHtml(placement.dateKey)}" data-minutes="${placement.startMinutes}" data-live-break="${breakMode === BREAK_MODES.LIVE ? 'true' : 'false'}" data-break-mode="${utils.escapeHtml(breakMode)}" style="${style}">${workflowChecks}${breakModeBadge}${placementTitleHtml}<span>${placement.continuesFromPrevious?'Continued · ':''}${subtitleBits.join(' · ')}${placement.continuesBeyondView?' · Continues…':''}</span>${placementNoteHtml}${manualResultBadge}${expectationBadge}</span>` : ''}
           </button>
         `);
       });
@@ -6964,7 +6965,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     if (slotCount <= 30) return 18;
     if (slotCount <= 36) return 15;
     if (slotCount <= 44) return 13;
-    return 11;
+    if (slotCount <= 48) return 11;
+    return 10;
   }
 
   function schedulePrintCalendarFundraisingWindowHtml(window = {}, pageDays = [], visibleStartMin = 0, visibleEndMin = 1440) {
