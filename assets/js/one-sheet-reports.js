@@ -2372,7 +2372,7 @@
       ? '<button type="button" class="report-button" data-review-action="undo">Reopen issue</button>'
       : (p?'<button type="button" class="report-button primary" data-review-action="add">Add confirmed airing to calendar</button>':'')+
         '<button type="button" class="report-button" data-review-action="regular">Confirm regular programming</button><button type="button" class="report-button" data-review-action="report-only">Keep as report-only result</button>';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose a disposition only after confirming what aired. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="\x27+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+\x27" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose a disposition only after confirming what aired. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="'+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+'" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
@@ -2386,7 +2386,7 @@
     modal.querySelector('[data-review-close]').focus();
   }
 
-  let preflightRepairItems=new Map();
+  let preflightRepairItems=new Map(), preflightRepairKeys=new Map();
   function preflightSchedulerHref(id,date='',minutes=null) {
     const p=new URLSearchParams({workspace:'scheduling'});
     if(id)p.set('scheduleId',id);
@@ -2503,7 +2503,7 @@
       const tags = mismatchTypes.length ? `<span class="preflight-mismatch-tags">${mismatchTypes.map((type) => `<span class="preflight-mismatch-tag">${escapeHtml(type)}</span>`).join('')}</span>` : '';
       const repairMarkup = repair?.type === 'create-missing-schedule' && repair.startDate
         ? `<button type="button" class="report-button preflight-repair-button" data-preflight-repair-start="${escapeHtml(repair.startDate)}" data-preflight-repair-end="${escapeHtml(repair.endDate || repair.startDate)}">Preview schedule repair</button>`
-        : repair?.type ? '<button type="button" class="report-button preflight-repair-button" data-preflight-check-repair="'+escapeHtml(String([...preflightRepairItems.entries()].find(([,value])=>value===item)?.[0]||''))+'">Resolve finding</button>' : '';
+        : repair?.type ? '<button type="button" class="report-button preflight-repair-button" data-preflight-check-repair="'+escapeHtml(String(preflightRepairKeys.get(item)||''))+'">Resolve finding</button>' : '';
       const reviewMarkup=item.review&&!item.review.regular||item.review?.reviewed ? '<button type="button" class="report-button preflight-repair-button" data-preflight-airing-review="'+escapeHtml(preflightReviewKey(item))+'">'+(item.review.reviewed?'Review decision':'Review result')+'</button>':'';
       return `<span class="preflight-detail-line">${titleMarkup}${tags}${detail ? `<span class="preflight-detail-copy">${escapeHtml(detail)}</span>` : ''}${repairMarkup}${reviewMarkup}</span>` || '—';
     };
@@ -2532,6 +2532,7 @@
       });
     }
     preflightRepairItems=new Map(health.checks.flatMap(check=>check.details||[]).filter(item=>item?.repair&&item.repair.type!=='create-missing-schedule').map((item,i)=>[String(i+1),item]));
+    preflightRepairKeys=new Map([...preflightRepairItems].map(([key,item])=>[item,key]));
     const expanded=Object.fromEntries([...document.querySelectorAll('[data-preflight-group]')].map(node=>[node.dataset.preflightGroup,node.open]));
     const passed = health.status === 'pass' && !health.warnings;
     const headline = passed ? 'PASS' : 'REVIEW REQUIRED';
