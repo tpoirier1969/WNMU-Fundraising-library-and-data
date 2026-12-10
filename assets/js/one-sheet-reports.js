@@ -2387,7 +2387,7 @@
     const schedule=state.schedules.find(s=>s.id===item.review?.scheduleId);
     const editable=Boolean(source&&schedule&&!schedule.reportOnly&&item.review?.rowHash);
     const p=editable?preflightReviewPlacement(item,source,schedule):null;
-    const libraryChoices=source&&source.id ? '<div style="margin-top:1rem"><label>Correct Program Library match <select data-review-library><option value="">Select the correct program…</option>'+state.library.slice().sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''))).map(row=>'<option value="'+escapeHtml(String(row.id))+'"'+(String(row.id)===item.programId?' selected':'')+'>'+escapeHtml((row.title||'Untitled')+(row.nola_code?' · '+row.nola_code:'')+' · #'+row.id)+'</option>').join('')+'</select></label> <button type="button" class="report-button" data-save-review-library>Save corrected match</button></div>':'';
+    const libraryChoices=source&&source.id ? '<div style="margin-top:1rem"><label>Correct Program Library match <select data-review-library style="max-width:100%;width:min(100%,700px)"><option value="">Select the correct program…</option>'+state.library.slice().sort((a,b)=>String(a.title||'').localeCompare(String(b.title||''))).map(row=>'<option value="'+escapeHtml(String(row.id))+'"'+(String(row.id)===item.programId?' selected':'')+'>'+escapeHtml((row.title||'Untitled')+(row.nola_code?' · '+row.nola_code:'')+' · #'+row.id)+'</option>').join('')+'</select></label> <button type="button" class="report-button" data-save-review-library>Save corrected match</button></div>':'';
     const modal=document.createElement('div');
     modal.id='preflight-airing-review';
     modal.className='preflight-program-editor-backdrop';
@@ -2395,7 +2395,7 @@
       ? '<button type="button" class="report-button" data-review-action="undo">Reopen issue</button>'
       : (p?'<button type="button" class="report-button primary" data-review-action="add">Add confirmed airing to calendar</button>':'')+
         '<button type="button" class="report-button" data-review-action="regular">Confirm regular programming</button><button type="button" class="report-button" data-review-action="report-only">Keep as report-only result</button>';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose a disposition only after confirming what aired. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="'+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+'" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div>'+libraryChoices+'<p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Review imported airing"><header class="preflight-program-editor-head"><div><div class="report-kicker">Review imported airing</div><h2>'+escapeHtml(item.title)+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail)+'</p><p class="report-modal-note">'+(editable?'Choose an airing disposition only after confirming what aired. A correct library match does not by itself resolve an off-schedule result. No report dollars are changed.':'This row lacks a unique source or editable saved fundraiser. Use the existing data management tools to investigate.')+'</p>'+(p?'<p>Calendar addition: '+escapeHtml(p.dateKey+' · '+p.lengthMinutes+' minutes · '+p.programTitle)+'</p>':'')+'<div class="report-modal-actions" style="flex-wrap:wrap">'+(editable?actions:'')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Correct import match in Data Management</a><a class="report-button" href="'+escapeHtml(preflightSchedulerHref(item.review?.scheduleId,item.imported?.dateKey,item.imported?.startMinutes))+'" target="_blank" rel="noopener">Open Scheduler</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div>'+libraryChoices+'<p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
@@ -2442,6 +2442,29 @@
     if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved.');
     closePreflightAiringReview();await loadData();renderPreflightReport();setStatus('Channel tracking corrected. No financial amounts changed.');
   }
+  async function savePreflightManualResult(repair,dollars,pledges) {
+    if(!Number.isFinite(dollars)||dollars<0||!Number.isInteger(pledges)||pledges<0)throw Error('Enter nonnegative dollars and a whole number of pledges.');
+    const {data:latest,error}=await state.client.from('pledge_fundraiser_schedules').select('*').eq('id',repair.scheduleId).maybeSingle();
+    if(error)throw error;
+    if(!latest)throw Error('Saved fundraiser is unavailable.');
+    const data=latest.schedule_data||{}, placements=Array.isArray(data.placements)?data.placements:[];
+    const matches=placements.filter(p=>!p.isNonPledge&&!p.isPlaceholder&&String(p.dateKey)===String(repair.dateKey)&&Number(p.startMinutes)===Number(repair.startMinutes)&&String(p.programId||'')===String(repair.programId||''));
+    if(matches.length!==1)throw Error('No unique scheduled pledge airing. Refresh or open the Scheduler.');
+    const p=matches[0];
+    if(p.manualResultRecorded||p.sourceAiringHash)throw Error('This airing already has a saved result or source link. Refresh and review.');
+    // Check the live imported rows as well; report results always take precedence.
+    const raw=await fetchAll('pledge_program_airings_v2','*','air_date');
+    const current=A.canonicalizeImportedAirings(raw);
+    const analysis=A.analyzeSchedule(A.normalizeSchedule(latest),current,state.indexes);
+    const finding=analysis.placementRows.filter(row=>row.countsTowardScheduleMinutes!==false&&row.dateKey===repair.dateKey&&Number(row.startMinutes)===Number(repair.startMinutes)&&String(row.programId||'')===String(repair.programId||''));
+    if(finding.length!==1||finding[0].known)throw Error('A report or other confirmed result is now available. Refresh checks.');
+    if(!window.confirm('Confirm '+dollars.toFixed(2)+' Broadcast dollars and '+pledges+' pledges for this exact airing?'))return;
+    const next={...data,placements:placements.map(x=>x===p?{...x,manualResultRecorded:true,manualBroadcastDollars:Math.round(dollars*100)/100,manualPledgeCount:pledges,manualResultUpdatedAt:new Date().toISOString()}:x)};
+    const result=await state.client.from('pledge_fundraiser_schedules').update({schedule_data:next,updated_at:new Date().toISOString()}).eq('id',latest.id).eq('updated_at',latest.updated_at).select('id');
+    if(result.error)throw result.error;
+    if(result.data?.length!==1)throw Error('The fundraiser changed or could not be saved. Refresh and retry.');
+    closePreflightAiringReview();await loadData();renderPreflightReport();setStatus('Confirmed manual Broadcast result saved.');
+  }
   function openPreflightCheckRepair(item) {
     closePreflightAiringReview();
     const repair=item.repair||{},schedules=preflightRepairSchedules(repair);
@@ -2449,20 +2472,35 @@
       'schedule-review':'Compare the saved fundraiser with its imported report rows in Fundraiser reconciliation. Correct the underlying attachment or manual result; then refresh this check.',
       'ownership-review':'Review the actual dates of each affected fundraiser. Correct an erroneous date range only after verifying the original report. Do not merge unrelated drives.',
       'duplicate-review':'These are the separate saved records sharing the date range. Compare their contents and retain the authoritative record using the Scheduler. No automatic deletion or merge is performed.',
-      'manual-result':'Open the exact airing in the Scheduler and enter the confirmed Broadcast result, including an explicit $0 if verified. Do not enter zero merely because a row is absent.',
+      'manual-result':'Enter the confirmed Broadcast result for this exact airing. Use Confirm $0 only if you have verified that no donations were received.',
       'duration-review':'Correct the program runtime in the Library or the actual airing length in the Scheduler. Do not estimate an unknown duration.',
       'stale-link':'Open the exact scheduled airing and review its imported-result recovery options. A missing source hash is not proof of a zero-dollar airing.',
       'import-review':'Open the imported-row match review and select the correct Library record. Do not merge distinct titles based on a shared series code.',
       'channel-tracking':'Choose whether this channel was actually tracked for this fundraiser. The existing $0 amount is unchanged.'
     };
     const channel=repair.type==='channel-tracking'&&schedules.length===1;
+    const manual=repair.type==='manual-result'&&schedules.length===1;
     const modal=document.createElement('div');modal.id='preflight-airing-review';modal.className='preflight-program-editor-backdrop';
-    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">Not tracked</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
+    modal.innerHTML='<section class="preflight-program-editor-modal" role="dialog" aria-modal="true" aria-label="Resolve Data Health finding"><header class="preflight-program-editor-head"><div><div class="report-kicker">Resolve Data Health finding</div><h2>'+escapeHtml(item.title||'Review finding')+'</h2></div><button type="button" class="report-button" data-review-close>Close</button></header><div style="padding:1rem;overflow:auto"><p>'+escapeHtml(item.detail||'')+'</p><p>'+escapeHtml(instructions[repair.type]||'Review the underlying records before making a correction.')+'</p><div class="report-modal-actions" style="flex-wrap:wrap">'+(channel?'<button type="button" class="report-button primary" data-channel-choice="true">Tracked — $0</button><button type="button" class="report-button" data-channel-choice="false">Not tracked</button>':'')+(manual?'<button type="button" class="report-button primary" data-manual-zero>Confirm $0</button> <label>Broadcast $ <input type="number" min="0" step="0.01" data-manual-dollars style="width:100px"></label> <label>Pledges <input type="number" min="0" step="1" data-manual-pledges style="width:80px"></label> <button type="button" class="report-button" data-manual-save>Save confirmed result</button>':'')+(item.programId?'<button type="button" class="report-button" data-review-program>Edit Library program</button>':'')+schedules.map(s=>preflightScheduleLink(s,repair)).join('')+'<a class="report-button" href="./?workspace=imports" target="_blank" rel="noopener">Open Data Management</a><button type="button" class="report-button" data-review-refresh>Refresh Preflight</button></div><p data-review-status role="status"></p></div></section>';
     document.body.append(modal);
     modal.querySelector('[data-review-close]').addEventListener('click',closePreflightAiringReview);
     modal.addEventListener('click',event=>{if(event.target===modal)closePreflightAiringReview();});
     modal.querySelector('[data-review-refresh]').addEventListener('click',async()=>{closePreflightAiringReview();await loadData();renderPreflightReport();});
     modal.querySelector('[data-review-program]')?.addEventListener('click',()=>{closePreflightAiringReview();openPreflightProgramEditor(item.programId,item.title);});
+    if(manual) {
+      const save=async(zero)=>{
+        const status=modal.querySelector('[data-review-status]');
+        const buttons=[...modal.querySelectorAll('[data-manual-zero],[data-manual-save]')];
+        const d=modal.querySelector('[data-manual-dollars]'),p=modal.querySelector('[data-manual-pledges]');
+        if(!zero&&(!d.value.trim()||!p.value.trim())){status.textContent='Enter both dollars and pledges, or explicitly confirm $0.';return;}
+        buttons.forEach(b=>b.disabled=true);
+        try{await savePreflightManualResult(repair,zero?0:Number(d.value),zero?0:Number(p.value));}
+        catch(error){status.textContent=error.message||String(error);}
+        finally{buttons.forEach(b=>b.disabled=false);}
+      };
+      modal.querySelector('[data-manual-zero]').addEventListener('click',()=>void save(true));
+      modal.querySelector('[data-manual-save]').addEventListener('click',()=>void save(false));
+    }
     modal.querySelectorAll('[data-channel-choice]').forEach(button=>button.addEventListener('click',async()=>{
       const buttons=[...modal.querySelectorAll('[data-channel-choice]')];buttons.forEach(b=>b.disabled=true);
       try{await savePreflightChannel(repair,button.dataset.channelChoice==='true');}
@@ -2506,6 +2544,28 @@
     });
   }
 
+  const importReviewToken = new URLSearchParams(window.location.search).get('importReview');
+  const importReviewDates = (() => {
+    if (!importReviewToken || !/^[a-zA-Z0-9-]+$/.test(importReviewToken)) return null;
+    try {
+      const dates=JSON.parse(sessionStorage.getItem('wnmu-import-review:'+importReviewToken)||'null');
+      return Array.isArray(dates)&&dates.length&&dates.every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)) ? new Set(dates) : null;
+    } catch (_) {return null;}
+  })();
+  function scopedImportHealth(health) {
+    if (!importReviewDates) return health;
+    const today = A.dateKey(new Date());
+    const checks = health.checks.filter(c=>['unknown-results','unmatched-imported','reviewed-imported'].includes(c.id)).map(c=>{
+      const details=(c.details||[]).filter(item=>{
+        const date=item.imported?.dateKey||item.repair?.dateKey;
+        return importReviewDates.has(date) && (c.id!=='unknown-results'||date<today);
+      });
+      return {...c,details,count:details.length,startTimeBreakdown:[],
+        summary:c.id==='unknown-results'?'Missing confirmed Broadcast results for completed dates in this report.':c.id==='unmatched-imported'?'Imported airings on these report dates that still need reconciliation to the calendar.':c.summary};
+    });
+    const failures=checks.filter(c=>c.severity==='fail'&&c.count>0).length;
+    return {...health,checks,failures,warnings:0,status:failures?'review':'pass'};
+  }
   function preflightControls() {
     $('#report-controls').innerHTML = `<div class="report-control-row"><div class="historical-control-copy"><strong>Full historical dataset</strong><span>Preflight uses the same saved schedules, imported pledge results, and Program Library records as the reports.</span></div><button type="button" class="report-button" id="preflight-refresh">Refresh checks</button><button type="button" class="report-button" id="report-print">Print preflight</button></div>`;
     $('#report-print')?.addEventListener('click', () => window.print());
@@ -2551,9 +2611,9 @@
 
   function renderPreflightReport() {
     const analyses = historicalAnalyses();
-    const health = A.dataHealthReport(state.schedules, analyses, state.airings, state.library);
+    const health = scopedImportHealth(A.dataHealthReport(state.schedules, analyses, state.airings, state.library));
     preflightReviewItems=new Map(health.checks.flatMap(check=>check.details||[]).filter(item=>item?.review).map(item=>[preflightReviewKey(item),item]));
-    if (state.supersededAiringsCount > 0) {
+    if (!importReviewDates && state.supersededAiringsCount > 0) {
       health.checks.unshift({
         id: 'superseded-imports',
         label: 'Superseded imported observations',
@@ -2572,17 +2632,20 @@
       ? (health.warnings ? `No blocking report-data defects detected. ${health.warnings} warning categor${health.warnings === 1 ? 'y' : 'ies'} remains for cleanup or verification.` : 'No blocking report-data defects or warnings were detected.')
       : `${health.failures} blocking check${health.failures===1?'':'s'} and ${health.warnings} warning categor${health.warnings===1?'y':'ies'} require review.`;
     const metrics = health.metrics || {};
+    if (importReviewDates && window.parent!==window) {
+      window.parent.postMessage({type:'wnmu-import-review-status',token:importReviewToken,remaining:health.checks.filter(preflightNeedsReview).reduce((n,c)=>n+c.count,0)},window.location.origin);
+    }
     $('#report-output').innerHTML = `<article class="one-sheet preflight-sheet">
-      <header class="sheet-title"><div><div class="report-kicker">WNMU-TV PBS report readiness</div><h1>Data Health / Preflight</h1><p>Automated consistency checks across the Pledge Library, Scheduler history, imported pledge results, and report analytics.</p></div><div class="sheet-stamp">Generated ${escapeHtml(new Date().toLocaleDateString())}</div></header>
+      <header class="sheet-title"><div><div class="report-kicker">WNMU-TV PBS report readiness</div><h1>${importReviewDates?'Import airing reconciliation':'Data Health / Preflight'}</h1><p>${importReviewDates?'Review airing discrepancies for the dates in this report. Previously confirmed decisions remain in force unless the source changes.':'Automated consistency checks across the Pledge Library, Scheduler history, imported pledge results, and report analytics.'}</p></div><div class="sheet-stamp">Generated ${escapeHtml(new Date().toLocaleDateString())}</div></header>
       <section class="preflight-banner ${passed ? 'pass' : 'review'}"><strong>${escapeHtml(headline)}</strong><span>${escapeHtml(bannerCopy)}</span></section>
-      <section class="preflight-metrics">
+      ${importReviewDates?'':`<section class="preflight-metrics">
         <div><span>Fundraisers</span><strong>${escapeHtml(count(metrics.fundraisers))}</strong></div>
         <div><span>Imported rows</span><strong>${escapeHtml(count(metrics.importedRows))}</strong></div>
         <div><span>Scheduled airings</span><strong>${escapeHtml(count(metrics.scheduledAirings))}</strong></div>
         <div><span>Library programs</span><strong>${escapeHtml(count(metrics.libraryPrograms))}</strong></div>
-      </section>
+      </section>`}
       <div class="preflight-check-groups">${preflightGroupMarkup(health.checks||[],expanded)}</div>
-      <footer class="sheet-footer">PASS means no blocking defects were found in fundraiser schedule coverage, Broadcast reconciliation, program duration coverage, imported program attribution, or duplicate fundraiser ranges. Warnings identify cleanup or verification work that does not currently invalidate the printed report math. Non-Specific Pledges are treated as a valid giving category, not an attribution error. Unmatched imported program rows remain in factual fundraiser totals but are excluded from historical start-time rankings.</footer>
+      <footer class="sheet-footer">${importReviewDates?'This review covers airing reconciliation only. Full historical checks remain available in Data Health. Unresolved results must not be treated as confirmed zeroes.':'PASS means no blocking defects were found in fundraiser schedule coverage, Broadcast reconciliation, program duration coverage, imported program attribution, or duplicate fundraiser ranges. Warnings identify cleanup or verification work that does not currently invalidate the printed report math. Non-Specific Pledges are treated as a valid giving category, not an attribution error. Unmatched imported program rows remain in factual fundraiser totals but are excluded from historical start-time rankings.'}</footer>
     </article>`;
   }
 
@@ -2590,7 +2653,18 @@
     document.title = 'WNMU Data Health / Preflight';
     $('#report-page-title').textContent = 'Data Health / Preflight';
     $('#report-page-subtitle').textContent = 'Report-readiness checks across the full pledge dataset';
+    if (importReviewToken && !importReviewDates) {
+      setStatus('Import review scope could not be loaded. Return to the import screen and retry, or open full Data Health.','warn');
+      return;
+    }
     preflightControls();
+    if (importReviewDates) {
+      $('#report-page-title').textContent='Import airing reconciliation';
+      $('#report-page-subtitle').textContent='Current report dates only';
+      document.querySelector('[data-standalone-navigation]')?.setAttribute('hidden','');
+      const copy=document.querySelector('.historical-control-copy');
+      if(copy)copy.textContent='Current report dates';
+    }
     renderPreflightReport();
     bindPreflightProgramEditor();
   }
