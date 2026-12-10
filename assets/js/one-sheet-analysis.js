@@ -544,9 +544,14 @@
       };
     }
 
-    // Current imported report coverage is authoritative. If this date is present in
-    // the report but this scheduled placement is not, it is a completed $0 even if
-    // an older saved placement still carries stale imported dollars.
+    // Respect an explicitly recorded manual result and a reviewed missing-source
+    // status. Do not let the old inferred-zero fallback override those decisions.
+    if (placement?.manualResultRecorded) {
+      return {known:true,dollars:Number(placement.manualBroadcastDollars||0)||0,pledges:Number(placement.manualPledgeCount||0)||0,source:'manual'};
+    }
+    if (placement?.resultEvidenceStatus==='missing_report_row') return {known:false,dollars:0,pledges:0,source:'none'};
+
+    // Preserve the legacy day-coverage policy for other historical placements.
     const date = text(placement.dateKey || placement.date_key || '');
     if (importedDateHasResults(date, importedRows)) {
       return { known: true, dollars: 0, pledges: 0, source: 'report-day-zero', implicitZero: true };
@@ -1620,7 +1625,7 @@
     (analyses || []).forEach((analysis) => {
       if (!(analysis?.importedRows || []).length) return;
       const imported = (analysis.importedRows || []).reduce((sum, row) => sum + (Number(row?.dollars ?? row?.contribution_amount ?? 0) || 0), 0);
-      const represented = (analysis.placementRows || []).reduce((sum, row) => sum + (row?.known ? Number(row?.dollars || 0) : 0), 0);
+      const represented = (analysis.placementRows || []).reduce((sum, row) => sum + (row?.known && row.source!=='manual' ? Number(row?.dollars || 0) : 0), 0);
       const difference = represented - imported;
       if (Math.abs(difference) > 0.01) {
         reconciliation.push({
