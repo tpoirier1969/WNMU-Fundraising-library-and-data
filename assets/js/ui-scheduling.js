@@ -1520,7 +1520,7 @@
     const minutes=Number(placement.startMinutes);
     if (!date || !Number.isFinite(minutes)) return null;
     const matches=(rows||[]).filter(row=>!importedRowIsNonSpecific(row)
-      && importedRowDateKey(row)===date && Number(importedRowStartMinutes(row))===minutes
+      && importedRowDateKey(row)===date && importedRowStartMinutes(row)!=null && Number(importedRowStartMinutes(row))===minutes
       && importedResultIdentityMatches(placement,row));
     if (!matches.length) return null;
     const hash=utils.normalizeText(placement.sourceAiringHash||'');
@@ -3763,6 +3763,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function placementHasImportedAiring(placement = {}, dateKey = '', startMinutes = null) {
     if (!placement || placement.isNonPledge) return false;
 
+    // When loaded, the canonical report rows are authoritative for this exact program/date/time.
+    // Do not let an obsolete source hash certify a conflicting library match.
+    if (state.scheduleImportedAiringsLoadedAt && Array.isArray(state.scheduleImportedAiringsCache)) {
+      return Boolean(currentImportedEvidenceForPlacement(placement,state.scheduleImportedAiringsCache));
+    }
+
     // v0.22.15: green/imported status is ONLY for exact imported airing evidence.
     // Do not use importedFromReport by itself; that can mean the schedule was touched by an import,
     // not that this exact broadcast row has pledge data imported.
@@ -5590,6 +5596,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function placementHasConfirmedImportedResult(placement = {}) {
     if (!placement) return false;
     if (placementHasImportedAiring(placement, placement.dateKey, placement.startMinutes)) return true;
+    if (state.scheduleImportedAiringsLoadedAt && Array.isArray(state.scheduleImportedAiringsCache)) return false;
     return Boolean(placement?.importedFromReport && utils.normalizeText(placement?.sourceAiringHash || ''));
   }
 
