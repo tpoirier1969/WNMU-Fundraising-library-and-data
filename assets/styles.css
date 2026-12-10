@@ -7101,3 +7101,7 @@ body.schedule-modal-dragging *{
 /* Masonry-style topic grid: independent card heights, responsive columns. */
 .schedule-advisor-topics.schedule-advisor-masonry{grid-auto-rows:4px;grid-auto-flow:row dense;row-gap:0;align-items:start}
 .schedule-advisor-masonry>.schedule-advisor-card{align-self:start;min-height:0}
+
+/* Civil-day overlap: repeated display hours, not additional airings. */
+.schedule-slot.schedule-overlap-row,.schedule-time-label.schedule-overlap-row{background-color:#e5ebf0}
+.schedule-time-label .schedule-overlap-label{display:block;font-size:.62rem;font-weight:600;line-height:1;color:#526474}
