@@ -193,7 +193,11 @@
     return title ? indexes.byTitle?.get(title) || null : null;
   }
 
+  function explicitlyUnlinked(row={}) {
+    return ['manual_unlinked','approved_unlinked'].includes(text(row.match_method))&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id;
+  }
   function libraryForImportedRow(row = {}, indexes = {}) {
+    if(explicitlyUnlinked(row))return null;
     const id = text(row.pledge_program_id || row.manual_match_program_id || row.program_id || '');
     if (id && indexes.byId?.has(id)) return indexes.byId.get(id);
     const nola = nolaKey(row.nola_code || row.nola || row.program_nola || '');
@@ -488,6 +492,7 @@
   function identityMatches(row = {}, placement = {}, lib = null) {
     const placementId = text(placement.programId || placement.program_id || lib?.id || '');
     const rowId = text(row.program_id || row.pledge_program_id || row.manual_match_program_id || '');
+    if (placementId && rowId && row.match_method==='manual_library') return placementId===rowId;
     if (placementId && rowId && placementId === rowId) return true;
     const placementNola = nolaKey(lib?.nola_code || placement.nolaCode || placement.nola_code || placement.nola || '');
     const rowNola = nolaKey(row.nola_code || row.nola || row.program_nola || '');
@@ -498,11 +503,11 @@
   }
 
   function importedRowForPlacement(placement = {}, used = new Set(), importedRows = [], indexes = {}) {
-    const available = (importedRows || []).filter((row) => !used.has(importedUseKey(row)));
+    const available = (importedRows || []).filter((row) => !used.has(importedUseKey(row))&&!explicitlyUnlinked(row));
     const hash = text(placement.sourceAiringHash || placement.source_airing_hash || '');
     if (hash) {
       const direct = available.find((row) => text(row.row_hash) === hash);
-      if (direct) return direct;
+      if (direct && (direct.match_method!=='manual_library'||identityMatches(direct,placement,libraryForPlacement(placement,indexes)))) return direct;
     }
     const date = text(placement.dateKey || placement.date_key || '');
     if (!date) return null;
@@ -514,7 +519,7 @@
       const exactIdentity = exactTime.filter((row) => identityMatches(row, placement, lib));
       if (exactIdentity.length === 1) return exactIdentity[0];
       if (exactIdentity.length > 1) return null;
-      if (exactTime.length === 1) return exactTime[0];
+      if (exactTime.length === 1 && exactTime[0].match_method!=='manual_library') return exactTime[0];
       if (exactTime.length > 1) return null;
     }
     const sameDayIdentity = sameDay.filter((row) => identityMatches(row, placement, lib));
@@ -705,6 +710,8 @@
       importedSourceTitle: text(row.imported_program_title || row.program_title || row.title || ''),
       importedMatchedTitle: text(row.matched_library_title || ''),
       importedNola: text(row.nola_code || row.nola || row.program_nola || ''),
+      approvedReportOnly: explicitlyUnlinked(row)&&row.match_method==='approved_unlinked',
+      approvedRegular: explicitlyUnlinked(row)&&row.match_method==='approved_unlinked'&&/^Confirmed regular programming/i.test(text(row.match_reason)),
       programId: text(lib.id || row.program_id || row.pledge_program_id || '')
     };
   }
@@ -1396,12 +1403,14 @@
     if(!pid) add('Unlinked library title','The imported result has no confirmed Program Library identity.');
     const fingerprint=unmatchedReviewFingerprint(row);
     const review=hash?schedule.meta?.preflightAiringReviews?.[hash]:null;
-    const reviewed=Boolean(review&&review.fingerprint===fingerprint&&['regular','report-only'].includes(review.disposition));
-    const classification=reviewed?(review.disposition==='regular'?'Confirmed regular programming':'Confirmed report-only result'):regular?'Matching regular programming':'';
+    const approved=Boolean(row.approvedReportOnly);
+    const reviewed=approved||Boolean(review&&review.fingerprint===fingerprint&&['regular','report-only'].includes(review.disposition));
+    const disposition=approved?(row.approvedRegular?'regular':'report-only'):(reviewed?review.disposition:'');
+    const classification=reviewed?(disposition==='regular'?'Confirmed regular programming':'Confirmed report-only result'):regular?'Matching regular programming':'';
     return {title:resolvedTitle,programId:pid,mismatchTypes:tags,
       detail:`${schedule.title||'Fundraiser'} · imported ${date||'unknown date'}${Number.isFinite(start)?' '+preflightClockLabel(start):''} · $${dollars.toFixed(2)} · ${pledges} pledge${pledges===1?'':'s'} · ${notes.join(' · ')}${reviewed?' · '+classification:''}`,
       imported:{title:importedTitle,dateKey:date,startMinutes:Number.isFinite(start)?start:null,dollars,pledges},
-      review:{scheduleId:text(schedule.id),rowHash:hash,fingerprint,reviewed,classification,regular:Boolean(regular),disposition:reviewed?review.disposition:''}};
+      review:{scheduleId:text(schedule.id),rowHash:hash,fingerprint,reviewed,classification,regular:Boolean(regular),disposition}};
   }
 
   function uncoveredImportedGroups(schedules = [], airings = []) {
