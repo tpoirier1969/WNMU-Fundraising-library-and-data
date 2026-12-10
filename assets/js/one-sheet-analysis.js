@@ -1794,11 +1794,14 @@
     add('ambiguous-identities', 'Potential ambiguous imported identities', 'warn', ambiguousIdentities.length ? 'Some imported rows without an explicit Program Library ID have more than one plausible Library record.' : 'No multi-candidate imported identities were detected among rows lacking an explicit Library ID.', ambiguousIdentities);
 
     const channelTracking = [];
+    const trackingToday = dateKey(new Date());
     (schedules || []).forEach((schedule) => {
+      // A future fundraiser has no financial reporting obligation yet.
+      if (text(schedule?.startDate || schedule?.start_date) > trackingToday) return;
       if (!schedule?.reportOnly && !schedule?.onlineTrackedExplicit && Number(schedule?.onlineDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Online tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'online'}});
       if (!schedule?.reportOnly && !schedule?.mailTrackedExplicit && Number(schedule?.mailDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Mail tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'mail'}});
     });
-    add('channel-tracking', 'Online/Mail tracking state', 'warn', channelTracking.length ? 'Some historical fundraiser records rely on inferred channel tracking state.' : 'Online and Mail tracking state is explicitly recorded for all saved fundraisers.', channelTracking);
+    add('channel-tracking', 'Online/Mail tracking state', 'warn', channelTracking.length ? 'Some historical fundraiser records rely on inferred channel tracking state.' : 'Online and Mail tracking checks have passed for fundraisers that have begun. Future fundraisers are excluded.', channelTracking);
 
     const splitForWeekpart = (weekpart) => (analyses || []).map((analysis) => ({
       ...analysis,
