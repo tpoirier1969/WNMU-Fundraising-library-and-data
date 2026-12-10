@@ -1378,7 +1378,7 @@
     const exact=sameDay.filter(p=>Number.isFinite(start)&&p.start===start);
     const sameTitle=sameDay.filter(identity);
     const exactIdentity=exact.filter(identity);
-    const regular=exactIdentity.find(p=>p.regular);
+    const regular=exact.find(p=>p.regular&&(identity(p)||[resolvedTitle,importedTitle].some(title=>lookupKey(title)&&lookupKey(title)===lookupKey(p.title))));
     const tags=[],notes=[];
     const add=(tag,note)=>{tags.push(tag);notes.push(note);};
     if(regular) add('Regular programming','The matching calendar block is marked non-pledge; not a missing pledge placement.');
