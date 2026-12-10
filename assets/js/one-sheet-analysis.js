@@ -852,7 +852,8 @@
     const reportedBroadcast = Number(meta.reportedBroadcastTotalDollars ?? meta.importedBroadcastTotalDollars ?? meta.importedProgramSpecificBroadcastTotalDollars);
     const importedBroadcast = importedRows.reduce((sum, row) => sum + (Number(row.dollars ?? row.contribution_amount ?? 0) || 0), 0);
     const importedPledges = importedRows.reduce((sum, row) => sum + (Number(row.pledge_count || row.pledges || 0) || 0), 0);
-    const broadcastDollars = importedRows.length ? importedBroadcast : (Number.isFinite(reportedBroadcast) ? reportedBroadcast : attributableDollars);
+    const campaignAggregate=Number(meta.financialEvidence?.broadcastAggregate?.amount);
+    const broadcastDollars = importedRows.length ? importedBroadcast : (Number.isFinite(campaignAggregate) ? campaignAggregate : (Number.isFinite(reportedBroadcast) ? reportedBroadcast : attributableDollars));
     const pledges = importedRows.length ? importedPledges : attributablePledges;
     const missingDurationRows = placementRows.filter((row) => row.durationMissing && !row.unmatchedImported);
     const onlineDollars = Number(schedule.onlineDollars || 0) || 0;
