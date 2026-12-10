@@ -1907,7 +1907,7 @@
       const naturalKey = importNaturalKey(row);
       const existing = naturalKey ? existingNaturalKeyRows.get(naturalKey) : null;
       if (existing?.id) {
-        updateRows.push({ id: existing.id, row });
+        updateRows.push({ id: existing.id, row, existing });
         return;
       }
       freshRows.push(row);
@@ -1921,6 +1921,15 @@
       // Preserve the existing row_hash so saved schedule placements do not lose their source link.
       const updateRow = { ...entry.row };
       delete updateRow.row_hash;
+      // A later cumulative report can revise the financial values, but must
+      // not silently undo a reviewed identity for the same source airing.
+      const reviewed=entry.existing||{};
+      if (['manual_library','schedule_verified','manual_unlinked'].includes(String(reviewed.match_method||''))
+          && utils.normalizeLookupKey(reviewed.imported_program_title||'')===utils.normalizeLookupKey(entry.row.imported_program_title||'')) {
+        for (const field of ['program_id','pledge_program_id','manual_match_program_id','title','program_title','matched_library_title','nola_code','match_method','match_reason','title_mismatch_flag','manual_match_label','is_manual_match','matched_at']) {
+          if (Object.prototype.hasOwnProperty.call(reviewed,field)) updateRow[field]=reviewed[field];
+        }
+      }
       const response = await updateImportedAiringById(entry.id, updateRow);
       if (response.error) throw response.error;
       summary.airings.written += 1;
