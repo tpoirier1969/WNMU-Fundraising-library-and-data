@@ -993,6 +993,7 @@
     return unique;
   };
   const exact = uniqueRows(exactCandidates);
+  if(hash){const strict=exact.filter(record=>pid&&text(record.programId||record.programOpenId)===pid);return strict.length===1?strict[0]:null;}
   if (exact.length === 1) return exact[0];
   if (exact.length > 1) return null;
   if (Number.isFinite(startMinutes)) {
@@ -1117,6 +1118,11 @@
         dollars = Number(matched.dollars || 0) || 0;
         pledges = Number(matched.pledges || 0) || 0;
         if (matchedDollarKey) usedAiringDollarMatches.add(matchedDollarKey);
+      } else if (placement.manualResultRecorded) {
+        resultSource='manual';dollars=Number(placement.manualBroadcastDollars||0);pledges=Number(placement.manualPledgeCount||0);
+      } else if (hash || placement.resultEvidenceStatus==='missing_report_row') {
+        // Missing evidence is not a zero-dollar performance observation.
+        return;
       } else if (sameDayReported) {
         resultSource = 'report-day-zero';
         dollars = 0;
