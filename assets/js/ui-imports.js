@@ -168,7 +168,7 @@
       const parsedStamp = Date.parse(updatedAt);
       const stamp = Number.isFinite(parsedStamp) ? parsedStamp : index + 1;
       if (importedNola) addRule({ station, importedTitle, importedNola, targetProgramId, matchScope: 'title_nola', updatedAt, stamp });
-      addRule({ station, importedTitle, targetProgramId, matchScope: 'title', updatedAt, stamp });
+      if (!new Set(['nature','nova','frontline','great performances','masterpiece','american experience']).has(importTitleKey(importedTitle))) addRule({ station, importedTitle, targetProgramId, matchScope: 'title', updatedAt, stamp });
     });
 
     return [...latestByRule.values()].map((entry) => entry.rule);
@@ -1222,13 +1222,40 @@
     return hashText(stableStringify(baseForHash));
   }
 
+  function importNolaTitleConflict(importedTitle,libraryTitle,nolaKey) {
+    const a=importTitleKey(importedTitle),b=importTitleKey(libraryTitle);
+    if (!a||!b||a===b) return '';
+    const series=new Set(['nature','nova','frontline','great performances','masterpiece','american experience']);
+    if (series.has(a) && !/\d/.test(nolaKey) && b.startsWith(a+' ')) {
+      return 'Generic series code does not identify the episode; review the scheduled title.';
+    }
+    const importedTokens=titleTokens(importedTitle),libraryTokens=new Set(titleTokens(libraryTitle));
+    if (importedTokens.length && libraryTokens.size && !importedTokens.some(t=>libraryTokens.has(t)) && titleSimilarityScore(importedTitle,{title:libraryTitle})<0.55) {
+      return 'Conflicting report title and NOLA; review the correct program before linking.';
+    }
+    return '';
+  }
+
   function findProgramForImport({ importedTitle = '', nola = '', station = '' }, libraryLookup) {
     const importedCode = utils.normalizeText(nola || '');
     const importedLibraryNola = libraryNolaForImport(importedCode);
     const reportOnlyCode = Boolean(importedCode && !importedLibraryNola && isReportOnlyProgramCode(importedCode));
     const nolaKey = importNolaCodeKey(importedLibraryNola);
     if (nolaKey && libraryLookup.byNola.has(nolaKey)) {
-      return { program: libraryLookup.byNola.get(nolaKey), matchMethod: 'nola', matchReason: `Matched by NOLA ${importedLibraryNola}.` };
+      const candidate=libraryLookup.byNola.get(nolaKey);
+      const conflict=importNolaTitleConflict(importedTitle,derive.title(candidate),nolaKey);
+      if (conflict) {
+        // A specific, explicitly remembered correction may override a contradictory code.
+        // Never use a broad series-title rule to identify an individual episode.
+        const rule=findAliasRuleForRow({station,imported_program_title:importedTitle,nola_code:importedCode});
+        const remembered=rule && !new Set(['nature','nova','frontline','great performances','masterpiece','american experience']).has(importTitleKey(importedTitle))
+          && importTitleKey(rule.importedTitle)===importTitleKey(importedTitle)
+          && importNolaCodeKey(rule.importedNola||'')===importNolaCodeKey(importedCode)
+          ? (state.rawRows||[]).find(row=>String(derive.programId(row)||'')===String(rule.targetProgramId||'')):null;
+        if (remembered) return {program:remembered,matchMethod:'saved_title_rule',matchReason:'Matched from an explicit saved title/NOLA correction.'};
+        return {program:null,matchMethod:'unmatched',matchReason:conflict,rejectedNola:true};
+      }
+      return { program:candidate,matchMethod:'nola',matchReason:`Matched by NOLA ${importedLibraryNola}.` };
     }
     const titleKey = importTitleKey(importedTitle);
     if (titleKey && libraryLookup.byUniqueTitle.has(titleKey)) {
@@ -1294,6 +1321,7 @@
     let suggestedProgram = null;
     let matchMethod = 'unmatched';
     let matchReason = '';
+    let rejectedNola=false;
     if (isNonSpecific) {
       matchMethod = 'non_specific';
       matchReason = 'Non-specific broadcast row';
@@ -1303,6 +1331,7 @@
       matchMethod = match.matchMethod;
       matchReason = match.matchReason;
       suggestedProgram = match.suggestedProgram || null;
+      rejectedNola=Boolean(match.rejectedNola);
     }
     const matchedLibraryTitle = matchedProgram ? derive.title(matchedProgram) : '';
     const matchedProgramId = matchedProgram ? derive.programId(matchedProgram) : '';
@@ -1316,7 +1345,7 @@
       program_title: matchedLibraryTitle || importedTitle || null,
       imported_program_title: importedTitle || null,
       matched_library_title: matchedLibraryTitle || null,
-      nola_code: matchedProgramNola || importedLibraryNola || null,
+      nola_code: rejectedNola ? null : (matchedProgramNola || importedLibraryNola || null),
       imported_nola_code: importedLibraryNola || null,
       source_report_code: importedReportCode || null,
       station: station || null,
