@@ -554,7 +554,9 @@
     if (placement?.manualResultRecorded) {
       return {known:true,dollars:Number(placement.manualBroadcastDollars||0)||0,pledges:Number(placement.manualPledgeCount||0)||0,source:'manual'};
     }
-    if (placement?.resultEvidenceStatus==='missing_report_row') return {known:false,dollars:0,pledges:0,source:'none'};
+    const hash=text(placement.sourceAiringHash||placement.source_airing_hash||'');
+    const invalidated=hash&&(importedRows||[]).some(row=>text(row.row_hash)===hash&&(explicitlyUnlinked(row)||(row.match_method==='manual_library'&&!identityMatches(row,placement,libraryForPlacement(placement,indexes)))));
+    if (invalidated||placement?.resultEvidenceStatus==='missing_report_row') return {known:false,dollars:0,pledges:0,source:'none'};
 
     // Preserve the legacy day-coverage policy for other historical placements.
     const date = text(placement.dateKey || placement.date_key || '');
@@ -1328,6 +1330,7 @@
     });
     const groups = new Map();
     (airings || []).forEach((row) => {
+      if(explicitlyUnlinked(row)&&row.match_method==='approved_unlinked')return;
       const explicitId = text(row?.pledge_program_id || row?.manual_match_program_id || row?.program_id || '');
       if (explicitId) return;
       const title = text(row?.matched_library_title || row?.program_title || row?.title || row?.imported_program_title || '');
