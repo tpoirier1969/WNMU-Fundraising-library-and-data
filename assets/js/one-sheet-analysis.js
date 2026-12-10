@@ -1614,7 +1614,7 @@
       multipleOwnership.push({
         title: importedTitle(row) || 'Imported result',
         programId: text(row?.pledge_program_id || row?.manual_match_program_id || row?.program_id || ''),
-        repair: {type:'ownership-review',scheduleIds:owners.map(s=>s.id)},
+        repair: {type:'ownership-review',scheduleIds:owners.map(s=>s.id),dateKey:importedDateKey(row)},
         mismatchTypes: ['Multiple fundraiser ownership'],
         detail: `${importedDateKey(row) || 'unknown date'}${Number.isFinite(importedStartMinutes(row)) ? ` ${preflightClockLabel(importedStartMinutes(row))}` : ''} · $${dollars.toFixed(2)} · claimed by ${owners.map((schedule) => `${schedule.title || 'Fundraiser'} (${text(schedule.startDate || schedule.start_date || '?')}–${text(schedule.endDate || schedule.end_date || '?')})`).join('; ')}`
       });
