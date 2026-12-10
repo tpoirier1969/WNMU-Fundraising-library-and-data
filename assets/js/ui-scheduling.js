@@ -1562,6 +1562,9 @@
       if (!placement || placement.isNonPledge || placementLooksNonSpecific(placement)) return placement;
       const evidence=currentImportedEvidenceForPlacement(placement,rows);
       if (!evidence) {
+        const hash=utils.normalizeText(placement.sourceAiringHash||'');
+        const invalidated=hash&&rows.some(row=>utils.normalizeText(row.row_hash||'')===hash&&!importedResultIdentityMatches(placement,row));
+        if(invalidated){changed=true;return {...placement,importedFromReport:false,importedBroadcastDollars:0,sourceAiringHash:'',sourceImportBatchId:'',sourceName:'',sourceLabel:'',resultEvidenceStatus:'missing_report_row'};}
         if (isLegacyInferredReportZero(placement) && rows.some(row=>importedRowDateKey(row)===placement.dateKey && !importedRowIsNonSpecific(row))) {
           changed=true;
           return {...placement,importedFromReport:false,importedBroadcastDollars:0,sourceLabel:'',resultEvidenceStatus:'missing_report_row'};
@@ -2605,7 +2608,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
 
   function findProgramRowForImportedAiring(row = {}) {
     const lookup = getProgramLookupCache();
-    if (/^(manual_unlinked|unmatched_nola|unmatched|suggested_title)$/.test(String(row.match_method||'')) && !row.program_id && !row.pledge_program_id && !row.manual_match_program_id) return null;
+    if (/^(manual_unlinked|approved_unlinked|unmatched_nola|unmatched|suggested_title)$/.test(String(row.match_method||'')) && !row.program_id && !row.pledge_program_id && !row.manual_match_program_id) return null;
     const candidateIds = [
       row.pledge_program_id,
       row.program_id,
@@ -3764,6 +3767,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function buildScheduleImportedSlotMap(rows = []) {
     const map = new Set();
     (rows || []).forEach((row) => {
+      if(['manual_unlinked','approved_unlinked'].includes(row.match_method)&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id)return;
       const dateKey = utils.normalizeText(row.air_date) || utils.dateKeyFromDate(row.aired_at) || '';
       const startMinutes = importedSlotMinute(row);
       if (!dateKey || !Number.isFinite(startMinutes)) return;
@@ -3778,6 +3782,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   function buildScheduleImportedHashSet(rows = []) {
     const set = new Set();
     (rows || []).forEach((row) => {
+      if(['manual_unlinked','approved_unlinked'].includes(row.match_method)&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id)return;
       const hash = utils.normalizeText(row?.row_hash || row?.sourceAiringHash || '');
       if (hash) set.add(hash);
     });
