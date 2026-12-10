@@ -1914,7 +1914,8 @@
       const naturalKey = importNaturalKey(row);
       const existing = naturalKey ? existingNaturalKeyRows.get(naturalKey) : null;
       const explicitDecision=row.match_method==='approved_unlinked'||row.match_method==='manual_library';
-      if (rowHash && existingHashes.has(rowHash) && !(explicitDecision&&existing&&existing.match_method!==row.match_method)) return;
+      const explicitlyChanged=explicitDecision&&existing&&(existing.match_method!==row.match_method||String(existing.manual_match_program_id||existing.program_id||existing.pledge_program_id||'')!==String(row.manual_match_program_id||row.program_id||row.pledge_program_id||'')||reportOnlyEvidenceKey(existing)!==reportOnlyEvidenceKey(row));
+      if (rowHash && existingHashes.has(rowHash) && !explicitlyChanged) return;
       if (existing?.id) {
         updateRows.push({ id: existing.id, row, existing });
         return;
@@ -1933,9 +1934,9 @@
       // A later cumulative report can revise the financial values, but must
       // not silently undo a reviewed identity for the same source airing.
       const reviewed=entry.existing||{};
-      if (reviewed.match_method==='approved_unlinked' && entry.row.match_method!=='manual_library' && reportOnlyEvidenceKey(reviewed)===reportOnlyEvidenceKey(entry.row)) {
+      if (reviewed.match_method==='approved_unlinked' && !reviewed.program_id && !reviewed.pledge_program_id && !reviewed.manual_match_program_id && entry.row.match_method!=='manual_library' && reportOnlyEvidenceKey(reviewed)===reportOnlyEvidenceKey(entry.row)) {
         Object.assign(updateRow,{program_id:null,pledge_program_id:null,manual_match_program_id:null,matched_library_title:null,nola_code:null,match_method:'approved_unlinked',match_reason:reviewed.match_reason,title:reviewed.title,program_title:reviewed.program_title,is_manual_match:false,title_mismatch_flag:false});
-      } else if (entry.row.match_method!=='approved_unlinked' && ['manual_library','schedule_verified','manual_unlinked'].includes(String(reviewed.match_method||''))
+      } else if (!['approved_unlinked','manual_library'].includes(String(entry.row.match_method||'')) && ['manual_library','schedule_verified','manual_unlinked'].includes(String(reviewed.match_method||''))
           && utils.normalizeLookupKey(reviewed.imported_program_title||'')===utils.normalizeLookupKey(entry.row.imported_program_title||'')) {
         for (const field of ['program_id','pledge_program_id','manual_match_program_id','title','program_title','matched_library_title','nola_code','match_method','match_reason','title_mismatch_flag','manual_match_label','is_manual_match','matched_at']) {
           if (Object.prototype.hasOwnProperty.call(reviewed,field)) updateRow[field]=reviewed[field];
