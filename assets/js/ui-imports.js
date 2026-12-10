@@ -370,10 +370,19 @@
     libraryProgramOptionsByNeedle.clear();
   }
 
+  function importLibraryRows() {
+    const rows = new Map();
+    for (const row of [...(state.rawRows || []), ...(state.baseRows || [])]) {
+      const id = String(derive.programId(row) || '').trim();
+      if (id) rows.set(id,row);
+    }
+    return [...rows.values()];
+  }
+
   function getLibraryProgramOptionsBase() {
-    const sourceRows = state.rawRows || [];
-    const signature = `${sourceRows.length}|${sourceRows.map((row) => derive.programId(row) || '').join(',')}`;
-    if (libraryProgramOptionsBaseCache && libraryProgramOptionsCacheSource === sourceRows && libraryProgramOptionsCacheSignature === signature) {
+    const sourceRows = importLibraryRows();
+    const signature = JSON.stringify(sourceRows.map(row=>[derive.programId(row),derive.title(row),derive.nola(row)]));
+    if (libraryProgramOptionsBaseCache && libraryProgramOptionsCacheSignature === signature) {
       return libraryProgramOptionsBaseCache;
     }
     const seen = new Set();
@@ -1054,7 +1063,7 @@
   }
 
   function buildLibraryLookup() {
-    const rows = state.rawRows || [];
+    const rows = importLibraryRows();
     const byNola = new Map();
     const byProgramId = new Map();
     const titleBuckets = new Map();
@@ -1673,10 +1682,15 @@
     renderAll();
     setStatus(`Analyzing ${utils.formatCount(files.length)} file${files.length === 1 ? '' : 's'}…`);
 
-    const libraryLookup = buildLibraryLookup();
-    const savedTotals = storedReportTotals();
-
     try {
+      // Never make a no-match decision using a partially loaded or filtered library.
+      if (state.client) {
+        await App.data.refreshRawRows();
+        clearLibraryProgramOptionsCache();
+      }
+      if (!importLibraryRows().length) throw Error('Program Library is not loaded. Refresh pledge titles before analyzing this report.');
+      const libraryLookup = buildLibraryLookup();
+      const savedTotals = storedReportTotals();
       const allAirings = [];
       for (const [fileIndex, file] of files.entries()) {
         const fileWarnings = [];
@@ -1890,6 +1904,45 @@
     renderActions();
   }
 
+  function openImportAiringReview(rows, successMessage, tone) {
+    const dates = [...new Set(rows.map(row=>reconciliationDate(row)).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
+    if (!dates.length) return false;
+    const token = utils.makeId('review');
+    sessionStorage.setItem('wnmu-import-review:'+token, JSON.stringify(dates));
+    const dialog = document.createElement('dialog');
+    dialog.style.cssText='width:min(1200px,95vw);max-width:95vw;height:90vh;max-height:90vh;padding:12px;border:1px solid #aebfc7;border-radius:8px;';
+    dialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><strong>Import / airing reconciliation</strong><span data-review-count role="status">Checking saved calendar…</span><div><button type="button" class="ghost" data-review-defer>Leave review pending</button> <button type="button" class="primary" data-review-finish disabled>Finish import review</button></div></div><iframe title="Import airing reconciliation" style="width:100%;height:calc(100% - 56px);border:0;margin-top:8px"></iframe>';
+    const frame=dialog.querySelector('iframe'), finish=dialog.querySelector('[data-review-finish]'), status=dialog.querySelector('[data-review-count]');
+    let remaining=null;
+    const receive=event=>{
+      if(event.origin!==window.location.origin||event.source!==frame.contentWindow||event.data?.type!=='wnmu-import-review-status'||event.data.token!==token)return;
+      const n=event.data.remaining;
+      if(!Number.isInteger(n)||n<0)return;
+      remaining=n;finish.disabled=n!==0;status.textContent=n?n+' unresolved airing finding'+(n===1?'':'s'):'Airing reconciliation passed';
+    };
+    window.addEventListener('message',receive);
+    async function closeReview(complete) {
+      if(complete&&remaining!==0)return;
+      window.removeEventListener('message',receive);
+      sessionStorage.removeItem('wnmu-import-review:'+token);
+      dialog.close();dialog.remove();
+      const message=successMessage+(complete?' Airing reconciliation passed.':' Airing review is pending; use Data Health or reimport to continue.');
+      setResultBanner(message,complete?tone:'warn');
+      setStatus(message,complete?tone:'warn');
+      // Review actions can update the schedule; refresh the local cache before edits.
+      try { await App.schedulingUi?.loadSchedules?.(); await App.schedulingUi?.refreshImportedAiringMarkers?.(); }
+      catch(error){setNotice('Results saved; reload the app to refresh the calendar. '+(error.message||error),'warn');}
+      if(complete)promptToClearBatchAfterImport(message,tone);
+    }
+    finish.addEventListener('click',()=>void closeReview(true));
+    dialog.querySelector('[data-review-defer]').addEventListener('click',()=>void closeReview(false));
+    dialog.addEventListener('cancel',e=>{e.preventDefault();void closeReview(false);});
+    document.body.append(dialog);
+    dialog.showModal();
+    frame.src='reports.html?report=preflight&importReview='+encodeURIComponent(token);
+    return true;
+  }
+
   function promptToClearBatchAfterImport(successMessage = '', tone = 'success') {
     if (!imp().airingsRows?.length) return;
     const shouldClear = window.confirm('Import/reimport finished. Clear the current batch now?\n\nPress Enter/OK to clear it, or Cancel to keep the batch on screen.');
@@ -2088,7 +2141,12 @@
       await App.performanceUi?.refreshData({ silent: true });
       App.performanceUi?.renderAll();
       setImportInProgress(false);
-      promptToClearBatchAfterImport(success, finalTone);
+      try {
+        if (!openImportAiringReview(importableRows, success, finalTone)) promptToClearBatchAfterImport(success, finalTone);
+      } catch (reviewError) {
+        const message=success+' Airing review could not open. Results were saved; use Data Health. '+(reviewError.message||reviewError);
+        setResultBanner(message,'warn');setStatus(message,'warn');
+      }
     } catch (error) {
       console.error(error);
       const message = error?.message || 'Supabase import failed.';
@@ -2635,7 +2693,7 @@
       setNotice('Choose a pledge-library title before applying a manual match.', 'warn');
       return 0;
     }
-    const targetRow = (state.rawRows || []).find((row) => String(derive.programId(row) || '') === targetId);
+    const targetRow = importLibraryRows().find((row) => String(derive.programId(row) || '') === targetId);
     if (!targetRow) {
       setNotice('That program could not be found in the current pledge library.', 'warn');
       return 0;
@@ -2825,7 +2883,7 @@
 
 
   function selectedProgramRow(programId) {
-    return (state.rawRows || []).find((row) => String(derive.programId(row) || '') === String(programId || '')) || null;
+    return importLibraryRows().find((row) => String(derive.programId(row) || '') === String(programId || '')) || null;
   }
 
   async function linkExistingUnlinkedRow(rowHash, programId) {
@@ -3408,6 +3466,8 @@
       return false;
     }
     if (!imp().ready) {
+      await App.data.refreshRawRows();
+      clearLibraryProgramOptionsCache();
       await loadRememberedAliasRules();
       imp().reportTotalsByFile = utils.storageGet(IMPORT_REPORT_TOTALS_STORAGE_KEY, {});
       await refreshTableStatus({ silent: true });
