@@ -3074,6 +3074,7 @@
       const response = await App.data.createProgram({ title, nola_code: nola });
       if (response.error) throw response.error;
       await App.data.refreshRawRows();
+      await refreshImportCanonicalRows();
       App.listUi?.buildFilterOptions?.();
       const createdId = derive.programId(response.data || {});
       syncPendingManualMatch(rowHash, createdId);
@@ -3474,7 +3475,8 @@
       return false;
     }
     if (!imp().ready) {
-      await refreshImportCanonicalRows();
+      try { await refreshImportCanonicalRows(); }
+      catch(error) { setNotice('Could not load canonical Program Library: '+(error.message||error),'warn'); }
       await loadRememberedAliasRules();
       imp().reportTotalsByFile = utils.storageGet(IMPORT_REPORT_TOTALS_STORAGE_KEY, {});
       await refreshTableStatus({ silent: true });
