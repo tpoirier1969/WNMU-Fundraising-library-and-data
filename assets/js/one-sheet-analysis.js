@@ -1392,7 +1392,7 @@
     else if(sameTitle.length===1) add('Air time differs','Same program scheduled at '+preflightClockLabel(sameTitle[0].start)+'; report says '+(Number.isFinite(start)?preflightClockLabel(start):'unknown time')+'.');
     else if(exact.length===1) add('Different program at reported time','Calendar contains “'+exact[0].title+'” at this time; report says “'+importedTitle+'”.');
     else if(!sameDay.length) add('No saved schedule on date','No calendar placement exists on this date.');
-    else add('Not on saved schedule','No matching title or placement at the reported start time. This could be routine programming, an omitted airing, or a report error.');
+    else add('Not on saved schedule',pid?'The Program Library title is matched, but no scheduled pledge placement exists at the reported start time. This could be routine programming, an omitted airing, or a report error.':'No matching title or placement at the reported start time. This could be routine programming, an omitted airing, or a report error.');
     if(!pid) add('Unlinked library title','The imported result has no confirmed Program Library identity.');
     const fingerprint=unmatchedReviewFingerprint(row);
     const review=hash?schedule.meta?.preflightAiringReviews?.[hash]:null;
