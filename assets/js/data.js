@@ -1478,7 +1478,10 @@
       },
       updated_at: new Date().toISOString()
     };
-    const { data, error } = await state.client.from(constants.SCHEDULES_TABLE).upsert(payload).select('schedule_data,updated_at').single();
+    const query=financialEdit
+      ? state.client.from(constants.SCHEDULES_TABLE).update(payload).eq('id',schedule.id)
+      : state.client.from(constants.SCHEDULES_TABLE).upsert(payload);
+    const { data, error } = await query.select('schedule_data,updated_at').single();
     if (error) throw error;
     if (!data?.schedule_data) throw Error('Fundraiser save could not be verified.');
     return data;
