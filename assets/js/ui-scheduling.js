@@ -1026,14 +1026,11 @@
 
   function normalizeScheduleWindow(schedule = {}) {
     const next = { ...schedule };
-    const startMinutes = Number.isFinite(Number(next.dayStartMinutes)) ? Number(next.dayStartMinutes) : (Number(next.dayStartHour || constants.DEFAULT_DAY_START_HOUR) * 60);
-    let endMinutes = Number.isFinite(Number(next.dayEndMinutes)) ? Number(next.dayEndMinutes) : (Number(next.dayEndHour || constants.DEFAULT_DAY_END_HOUR) * 60);
-    if (endMinutes <= startMinutes) endMinutes += 1440;
-    const needsLegacyUpgrade = endMinutes <= 1440 || startMinutes < constants.DEFAULT_DAY_START_MINUTES;
-    next.dayStartMinutes = needsLegacyUpgrade ? constants.DEFAULT_DAY_START_MINUTES : startMinutes;
-    next.dayEndMinutes = needsLegacyUpgrade ? constants.DEFAULT_DAY_END_MINUTES : endMinutes;
-    next.dayStartHour = Math.floor(next.dayStartMinutes / 60);
-    next.dayEndHour = Math.floor(next.dayEndMinutes / 60);
+    // Default to civil days with one-hour lead and two-hour tail.
+    next.dayStartMinutes = -60;
+    next.dayEndMinutes = 1560;
+    next.dayStartHour = -1;
+    next.dayEndHour = 26;
     next.placements = (Array.isArray(next.placements) ? next.placements : []).map((placement) => ({
       ...placement,
       breakMode: canonicalScheduleBreakMode(placement),
@@ -2008,37 +2005,52 @@
   }
 
   function getScheduleWindow(source = {}) {
-    const startMinutes = Number.isFinite(Number(source.dayStartMinutes))
-      ? Number(source.dayStartMinutes)
-      : (Number(source.dayStartHour || constants.DEFAULT_DAY_START_HOUR) * 60);
-    let endMinutes = Number.isFinite(Number(source.dayEndMinutes))
-      ? Number(source.dayEndMinutes)
-      : (Number(source.dayEndHour || constants.DEFAULT_DAY_END_HOUR) * 60);
-    if (endMinutes <= startMinutes) endMinutes += 1440;
-    return { startMinutes, endMinutes };
+    const start = source.dayStartMinutes == null ? -60 : Number(source.dayStartMinutes);
+    const end = source.dayEndMinutes == null ? 1560 : Number(source.dayEndMinutes);
+    const startMinutes = Math.max(-60, Math.min(1380, Number.isFinite(start) ? start : -60));
+    const endMinutes = Math.max(startMinutes+60, Math.min(1560, Number.isFinite(end) ? end : 1560));
+    return {startMinutes,endMinutes};
   }
 
-  function toDisplayPlacement(placement = {}, windowStartMinutes = constants.DEFAULT_DAY_START_MINUTES) {
-    const cutoff = ((Number(windowStartMinutes) % 1440) + 1440) % 1440;
-    let displayDateKey = placement.dateKey;
-    let displayStartMinutes = Number(placement.startMinutes || 0);
-    if (displayStartMinutes < cutoff) {
-      displayDateKey = utils.plusDays(displayDateKey, -1);
-      displayStartMinutes += 1440;
+  function scheduleCalendarClock(minutes) {
+    const m=((Math.floor(Number(minutes)||0)%1440)+1440)%1440;
+    return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  }
+
+  function scheduleCalendarSlot(dateKey, minutes) {
+    const offset=Math.floor(Number(minutes)/1440);
+    const actualMinutes=((Number(minutes)%1440)+1440)%1440;
+    const actualDateKey=utils.plusDays(dateKey,offset);
+    return {dateKey:actualDateKey,minutes:actualMinutes,key:actualDateKey+'|'+actualMinutes};
+  }
+
+  function placementCalendarDuration(placement = {}) {
+    const length = Math.max(1,Number(scheduledPlacementRuntimeMinutes(placement)||placement.lengthMinutes||30));
+    return Math.max(constants.DEFAULT_SLOT_MINUTES,Math.ceil(length/constants.DEFAULT_SLOT_MINUTES)*constants.DEFAULT_SLOT_MINUTES);
+  }
+
+  function calendarDisplaySegments(record, duration, windowStart=-60,windowEnd=1560) {
+    const start=Number(record.startMinutes||0);
+    const end=start+Number(duration);
+    if (!record.dateKey || !Number.isFinite(start) || !Number.isFinite(end) || end<=start) return [];
+    const segments=[];
+    for (let offset=Math.floor((start-windowEnd)/1440)+1;offset<=Math.ceil((end-windowStart)/1440)-1;offset++) {
+      const localStart=start-offset*1440,localEnd=end-offset*1440;
+      const clippedStart=Math.max(windowStart,localStart),clippedEnd=Math.min(windowEnd,localEnd);
+      if (clippedEnd<=clippedStart) continue;
+      const displayDateKey=utils.plusDays(record.dateKey,offset);
+      segments.push({...record,displayDateKey,displayStartMinutes:clippedStart,displayEndMinutes:clippedEnd,
+        displayLengthMinutes:clippedEnd-clippedStart,displaySlotKey:displayDateKey+'|'+clippedStart,
+        continuesFromPrevious:clippedStart>localStart,continuesBeyondView:clippedEnd<localEnd,
+        overlapCopy:offset!==Math.floor(start/1440)});
     }
-    const lengthMinutes = Math.max(1, Number(scheduledPlacementRuntimeMinutes(placement) || placement.lengthMinutes || 30));
-    const displayEndMinutes = displayStartMinutes + Math.max(constants.DEFAULT_SLOT_MINUTES, Math.ceil(lengthMinutes / constants.DEFAULT_SLOT_MINUTES) * constants.DEFAULT_SLOT_MINUTES);
-    return {
-      ...placement,
-      lengthMinutes,
-      displayDateKey,
-      displayStartMinutes,
-      displayEndMinutes,
-      displaySlotKey: `${displayDateKey}|${displayStartMinutes}`
-    };
+    return segments;
   }
 
-
+  function toDisplayPlacement(placement = {}, windowStartMinutes = -60,windowEndMinutes=1560) {
+    const lengthMinutes=Math.max(1,Number(scheduledPlacementRuntimeMinutes(placement)||placement.lengthMinutes||30));
+    return calendarDisplaySegments({...placement,lengthMinutes},placementCalendarDuration(placement),windowStartMinutes,windowEndMinutes);
+  }
 
   function importedRowDateKey(row = {}) {
     return utils.normalizeText(row.air_date) || utils.dateKeyFromDate(row.aired_at) || '';
@@ -3297,8 +3309,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   }
 
   function preferredVisibleEndMinutes(startMinutes, endMinutes) {
-    const trimmed = Number(endMinutes) - 150;
-    return Math.max(Number(startMinutes) + 240, trimmed);
+    return Math.min(1560,Math.max(Number(startMinutes)+60,Number(endMinutes)));
   }
 
   function applyScheduleToView(schedule) {
@@ -3322,7 +3333,14 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   }
 
   function visibleDateKeys(schedule) {
-    return utils.datesBetween(schedule.startDate, schedule.endDate);
+    let last=schedule.endDate;
+    for (const p of schedule.placements||[]) {
+      if (!p?.dateKey || p.dateKey<schedule.startDate || p.dateKey>schedule.endDate) continue;
+      const offset=Math.max(0,Math.ceil((Number(p.startMinutes||0)+placementCalendarDuration(p)-120)/1440)-1);
+      const date=utils.plusDays(p.dateKey,offset);
+      if (date>last) last=date;
+    }
+    return utils.datesBetween(schedule.startDate,last);
   }
 
   function allOccurrences(schedule) {
@@ -3342,12 +3360,22 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     });
   }
 
-  function findPlacementForSlot(schedule, slotKey) {
-    const [dateKey, minutesRaw] = String(slotKey).split('|');
-    const minutes = Number(minutesRaw || 0);
-    return (schedule?.placements || []).find((placement) => (
-      placement.dateKey === dateKey && minutes >= Number(placement.startMinutes) && minutes < Number(placement.endMinutes)
-    )) || null;
+  function scheduleRelativeMinute(dateKey, anchorDateKey, minutes) {
+    return (Date.parse(String(dateKey)+'T00:00:00Z')-Date.parse(String(anchorDateKey)+'T00:00:00Z'))/60000+Number(minutes);
+  }
+
+  function findPlacementOverlap(schedule,dateKey,startMinutes,endMinutes,ignoreId='') {
+    return (schedule?.placements||[]).find(p=>{
+      if (!p?.dateKey || (ignoreId && p.id===ignoreId)) return false;
+      const start=scheduleRelativeMinute(p.dateKey,dateKey,p.startMinutes);
+      return start<Number(endMinutes) && start+placementCalendarDuration(p)>Number(startMinutes);
+    })||null;
+  }
+
+  function findPlacementForSlot(schedule,slotKey) {
+    const [dateKey,minutesRaw]=String(slotKey).split('|');
+    const minutes=Number(minutesRaw||0);
+    return findPlacementOverlap(schedule,dateKey,minutes,minutes+1);
   }
 
   function findPlacementById(schedule, placementId) {
@@ -3605,21 +3633,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     );
   }
 
-  function toDisplayFundraisingWindow(window = {}, windowStartMinutes = constants.DEFAULT_DAY_START_MINUTES) {
-    const cutoff = ((Number(windowStartMinutes) % 1440) + 1440) % 1440;
-    let displayDateKey = window.dateKey;
-    let displayStartMinutes = Number(window.startMinutes || 0);
-    if (displayStartMinutes < cutoff) {
-      displayDateKey = utils.plusDays(displayDateKey, -1);
-      displayStartMinutes += 1440;
-    }
-    const duration = Math.max(constants.DEFAULT_SLOT_MINUTES, Number(window.endMinutes || 0) - Number(window.startMinutes || 0));
-    return {
-      ...window,
-      displayDateKey,
-      displayStartMinutes,
-      displayEndMinutes: displayStartMinutes + duration
-    };
+  function toDisplayFundraisingWindow(window = {},windowStartMinutes=-60,windowEndMinutes=1560) {
+    const duration=Math.max(constants.DEFAULT_SLOT_MINUTES,Number(window.endMinutes||0)-Number(window.startMinutes||0));
+    return calendarDisplaySegments(window,duration,windowStartMinutes,windowEndMinutes);
   }
 
   function hasScheduleClipboard() {
@@ -4973,7 +4989,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const visibleEndMin = windowConfig.endMinutes;
     const times = [];
     for (let minutes = visibleStartMin; minutes < visibleEndMin; minutes += constants.DEFAULT_SLOT_MINUTES) times.push(minutes);
-    const placements = annotatePlacements(schedule).map((placement) => toDisplayPlacement(placement, visibleStartMin));
+    const placements = annotatePlacements(schedule).flatMap((placement) => toDisplayPlacement(placement, visibleStartMin, visibleEndMin));
     const fundraiserUseCounts = schedulePlacementUseCounts(schedule);
     const fundraisingWindows = normalizedFundraisingWindows(schedule);
     const fundraisingWindowMinutesByDate = new Map();
@@ -4982,7 +4998,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     });
     const totalFundraisingWindowMinutes = fundraisingWindows.reduce((sum, window) => sum + Math.max(0, window.endMinutes - window.startMinutes), 0);
     const fundraisingWindowByDisplaySlot = new Map();
-    fundraisingWindows.map((window) => toDisplayFundraisingWindow(window, visibleStartMin)).forEach((window) => {
+    fundraisingWindows.flatMap((window) => toDisplayFundraisingWindow(window, visibleStartMin, visibleEndMin)).forEach((window) => {
       for (let minutes = Number(window.displayStartMinutes); minutes < Number(window.displayEndMinutes); minutes += constants.DEFAULT_SLOT_MINUTES) {
         fundraisingWindowByDisplaySlot.set(`${window.displayDateKey}|${minutes}`, {
           window,
@@ -5017,7 +5033,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.scheduleGrid.style.setProperty('--schedule-slot-height', `${slotHeight}px`);
     els.scheduleGrid.style.setProperty('--schedule-time-font-size', `${timeFontPx}px`);
     els.scheduleGrid.style.setProperty('--schedule-time-width', `${timeColumnWidth}px`);
-    els.scheduleWindowLabel.textContent = `${utils.minutesToLabel(visibleStartMin)} – ${utils.minutesToLabel(visibleEndMin - constants.DEFAULT_SLOT_MINUTES)} · ${scheduleFundraisingHoursLabel(totalFundraisingMinutes)} fundraising scheduled${totalFundraisingWindowMinutes ? ` · ${scheduleFundraisingHoursLabel(totalFundraisingWindowMinutes)} available pledge window${fundraisingWindows.length === 1 ? '' : 's'}` : ''}`;
+    els.scheduleWindowLabel.textContent = `${visibleStartMin<0?'Prev ':''}${scheduleCalendarClock(visibleStartMin)} – ${visibleEndMin>1440?'Next ':''}${scheduleCalendarClock(visibleEndMin - constants.DEFAULT_SLOT_MINUTES)} · ${scheduleFundraisingHoursLabel(totalFundraisingMinutes)} fundraising scheduled${totalFundraisingWindowMinutes ? ` · ${scheduleFundraisingHoursLabel(totalFundraisingWindowMinutes)} available pledge window${fundraisingWindows.length === 1 ? '' : 's'}` : ''}`;
     if (els.scheduleZoomValue) els.scheduleZoomValue.textContent = `${Math.round(zoom * 100)}%`;
 
     const header = ['<div class="schedule-corner sticky"></div>'];
@@ -5044,17 +5060,18 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       footer.push(`<div class="schedule-day-head schedule-day-foot ${weekendClass}"><span>${label}</span></div>`);
     });
 
-    const guideMinutes = new Set([420, 1200, 1440]);
+    const guideMinutes = new Set([0,420,1200,1440]);
     const body = [];
     times.forEach((minutes) => {
       const normalizedMinutes = ((minutes % 1440) + 1440) % 1440;
-      const rowMoney = startBucketMoney.get(normalizedMinutes) || null;
+      const overlapRow=minutes<0 || minutes>=1440;
+      const rowMoney = overlapRow ? null : startBucketMoney.get(normalizedMinutes) || null;
       const hasRowMoney = Boolean(rowMoney && Number(rowMoney.starts || 0) > 0);
       const isHighlightedRow = Number(state.scheduleHighlightedRowMinutes) === minutes;
       const showTimeLabel = isHighlightedRow || hasRowMoney || !compactTimeLabels || (ultraCompactTimeLabels ? (normalizedMinutes % 120 === 0) : (normalizedMinutes % 60 === 0));
       const guideClass = guideMinutes.has(minutes) || guideMinutes.has(normalizedMinutes) ? ' guide-line-red' : '';
       const rowHighlightClass = isHighlightedRow ? ' row-highlighted' : '';
-      const timeLabel = utils.minutesToLabel(minutes);
+      const timeLabel = scheduleCalendarClock(minutes);
       const timeLabelHelp = isHighlightedRow ? `Clear ${timeLabel} row highlight` : `Highlight ${timeLabel} row across the calendar`;
       const rowMoneyTitle = hasRowMoney
         ? `${utils.formatCount(rowMoney.starts)} program${Number(rowMoney.starts) === 1 ? '' : 's'} started in this 30-minute bucket; broadcast proceeds ${utils.formatMoney(rowMoney.dollars)}`
@@ -5062,11 +5079,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       const rowMoneyHtml = hasRowMoney
         ? `<span class="schedule-time-row-total" title="${utils.escapeHtml(rowMoneyTitle)}">${utils.escapeHtml(utils.formatMoney(rowMoney.dollars))}</span>`
         : '';
-      body.push(`<button type="button" class="schedule-time-label ${showTimeLabel ? '' : 'quiet'}${guideClass}${rowHighlightClass}" data-schedule-row-minutes="${minutes}" aria-pressed="${isHighlightedRow ? 'true' : 'false'}" aria-label="${utils.escapeHtml(timeLabelHelp)}" title="${utils.escapeHtml(timeLabelHelp)}"><span><span class="schedule-time-clock">${showTimeLabel ? utils.escapeHtml(timeLabel) : ''}</span>${rowMoneyHtml}</span></button>`);
+      body.push(`<button type="button" class="schedule-time-label ${showTimeLabel ? '' : 'quiet'}${overlapRow ? ' schedule-overlap-row' : ''}${guideClass}${rowHighlightClass}" data-schedule-row-minutes="${minutes}" aria-pressed="${isHighlightedRow ? 'true' : 'false'}" aria-label="${utils.escapeHtml(timeLabelHelp)}" title="${utils.escapeHtml(timeLabelHelp)}"><span><span class="schedule-time-clock">${showTimeLabel ? utils.escapeHtml(timeLabel) : ''}</span>${minutes===-60?'<small class="schedule-overlap-label">Previous day</small>':minutes===1440?'<small class="schedule-overlap-label">Next day</small>':''}${rowMoneyHtml}</span></button>`);
       dayKeys.forEach((displayDateKey) => {
-        const actualDateKey = minutes >= 1440 ? utils.plusDays(displayDateKey, 1) : displayDateKey;
-        const actualMinutes = minutes >= 1440 ? minutes - 1440 : minutes;
-        const slotKey = `${actualDateKey}|${actualMinutes}`;
+        const {dateKey:actualDateKey,minutes:actualMinutes,key:slotKey}=scheduleCalendarSlot(displayDateKey,minutes);
         const displaySlotKey = `${displayDateKey}|${minutes}`;
         const placement = placementByDisplaySlot.get(displaySlotKey) || null;
         const isStart = placementStartByDisplaySlot.has(displaySlotKey);
@@ -5077,8 +5092,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         const fundraisingWindowTitle = fundraisingWindowMark
           ? `${fundraisingWindowPriorityLabel(fundraisingWindowMark.window.priority)} · ${fundraisingWindowMark.window.endMinutes - fundraisingWindowMark.window.startMinutes} min fundraising window${fundraisingWindowMark.window.note ? ` · ${fundraisingWindowMark.window.note}` : ''}`
           : '';
-        const style = isStart ? `height:${placementHeight(placement.lengthMinutes, slotHeight)};` : '';
-        const hasImportedData = isStart && placementHasImportedAiring(placement, actualDateKey, actualMinutes);
+        const style = isStart ? `height:${placementHeight(placement.displayLengthMinutes, slotHeight)};` : '';
+        const hasImportedData = isStart && placementHasImportedAiring(placement, placement.dateKey, placement.startMinutes);
         const hasManualData = isStart && !hasImportedData && placementHasManualResult(placement);
         const isPlaceholder = isPlaceholderPlacement(placement);
         const isRegular = isRegularSchedulePlacement(placement);
@@ -5094,7 +5109,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
           breakModeClass,
           hasImportedData ? 'imported-data' : (hasManualData ? 'manual-data' : '')
         ].filter(Boolean).join(' ');
-        const expectationBadge = isStart && !isPlaceholder ? scheduleExpectationBadgeHtml(placement, actualDateKey, actualMinutes) : '';
+        const expectationBadge = isStart && !isPlaceholder ? scheduleExpectationBadgeHtml(placement, placement.dateKey, placement.startMinutes) : '';
         const manualResultBadge = hasManualData ? `<span class="schedule-placement-manual-result" title="Manual pledge result">${utils.escapeHtml(utils.formatMoney(placementManualResultDollars(placement)))}</span>` : '';
         const scheduleNote = placementScheduleNote(placement);
         const placementNoteHtml = isStart && scheduleNote && (isPlaceholder || isRegular)
@@ -5130,15 +5145,15 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
               ? `<strong>${utils.escapeHtml(placement.programTitle || 'Regular program')}</strong>`
               : `${renderProgramTitleLink(placement.isNonPledge ? '' : placement.programId, placement.programTitle, { nested: true, className: 'schedule-placement-title-link', titleAttr: placement.programTitle })}${fundraiserUseHtml}`;
         body.push(`
-          <button type="button" class="schedule-slot ${isWeekendDateKey(displayDateKey) ? 'weekend' : ''}${guideClass}${rowHighlightClass}${fundraisingWindowClass} ${state.selectedScheduleSlot?.key === slotKey ? 'selected' : ''} ${editable ? '' : 'viewer-only'}" data-slot-key="${utils.escapeHtml(slotKey)}" data-date-key="${utils.escapeHtml(actualDateKey)}" data-display-date-key="${utils.escapeHtml(displayDateKey)}" data-minutes="${actualMinutes}" data-display-minutes="${minutes}"${fundraisingWindowTitle ? ` title="${utils.escapeHtml(fundraisingWindowTitle)}"` : ''}>
+          <button type="button" class="schedule-slot ${isWeekendDateKey(actualDateKey) ? 'weekend' : ''}${overlapRow?' schedule-overlap-row':''}${guideClass}${rowHighlightClass}${fundraisingWindowClass} ${state.selectedScheduleSlot?.key === slotKey ? 'selected' : ''} ${editable ? '' : 'viewer-only'}" data-slot-key="${utils.escapeHtml(slotKey)}" data-date-key="${utils.escapeHtml(actualDateKey)}" data-display-date-key="${utils.escapeHtml(displayDateKey)}" data-minutes="${actualMinutes}" data-display-minutes="${minutes}"${fundraisingWindowTitle ? ` title="${utils.escapeHtml(fundraisingWindowTitle)}"` : ''}>
             ${fundraisingWindowMark?.isStart ? `<span class="schedule-fundraising-window-tag"><strong>${utils.escapeHtml(fundraisingWindowPriorityLabel(fundraisingWindowMark.window.priority))}</strong>${fundraisingWindowMark.window.note ? `<span class="schedule-fundraising-window-note">${utils.escapeHtml(fundraisingWindowMark.window.note)}</span>` : ''}</span>` : ''}
-            ${isStart ? `<span title="${utils.escapeHtml(placement.programTitle)}" draggable="${editable ? 'true' : 'false'}" class="schedule-placement ${klass} ${editable ? '' : 'locked'}" data-placement-id="${utils.escapeHtml(placement.id)}" data-date-key="${utils.escapeHtml(placement.dateKey)}" data-minutes="${placement.startMinutes}" data-live-break="${breakMode === BREAK_MODES.LIVE ? 'true' : 'false'}" data-break-mode="${utils.escapeHtml(breakMode)}" style="${style}">${workflowChecks}${breakModeBadge}${placementTitleHtml}<span>${subtitleBits.join(' · ')}</span>${placementNoteHtml}${manualResultBadge}${expectationBadge}</span>` : ''}
+            ${isStart ? `<span title="${utils.escapeHtml(placement.programTitle)}" draggable="${editable ? 'true' : 'false'}" class="schedule-placement ${klass} ${editable ? '' : 'locked'}" data-placement-id="${utils.escapeHtml(placement.id)}" data-date-key="${utils.escapeHtml(placement.dateKey)}" data-minutes="${placement.startMinutes}" data-live-break="${breakMode === BREAK_MODES.LIVE ? 'true' : 'false'}" data-break-mode="${utils.escapeHtml(breakMode)}" style="${style}">${workflowChecks}${breakModeBadge}${placementTitleHtml}<span>${placement.continuesFromPrevious?'Continued · ':''}${subtitleBits.join(' · ')}${placement.continuesBeyondView?' · Continues…':''}</span>${placementNoteHtml}${manualResultBadge}${expectationBadge}</span>` : ''}
           </button>
         `);
       });
     });
 
-    const guideOverlays = [420, 1200, 1440]
+    const guideOverlays = [0,420,1200,1440]
       .filter((minutes) => minutes >= visibleStartMin && minutes < visibleEndMin)
       .map((minutes) => `<div class="schedule-guide-overlay" style="top:${((minutes - visibleStartMin) / constants.DEFAULT_SLOT_MINUTES) * slotHeight}px"></div>`)
       .join('');
@@ -5867,8 +5882,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
   async function saveActiveScheduleDraft(options = {}) {
     if (!canScheduleEdit()) { setNotice('Sign in as admin to edit fundraiser calendars.', 'warn'); return false; }
     const schedule = getActiveSchedule();
-    const nextDayStartMinutes = Number(state.scheduleView.dayStartMinutes ?? (state.scheduleView.dayStartHour * 60));
-    const nextDayEndMinutes = Number(state.scheduleView.dayEndMinutes ?? (state.scheduleView.dayEndHour * 60));
+    const nextDayStartMinutes = -60;
+    const nextDayEndMinutes = 1560;
     const nextOnlineDollars = Number(els.fundraiserOnlineInput?.value || 0) || 0;
     const nextMailDollars = Number(els.fundraiserMailInput?.value || 0) || 0;
     const nextGoalDollars = Number(els.fundraiserGoalInput?.value || 0) || 0;
@@ -6096,6 +6111,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       showScheduleModalWarning('That slot already contains a scheduled program. Remove the scheduled block first (open it and choose Remove from schedule, or use Admin right-click → Delete scheduled block) if you really intend to remove it.', 'bad');
       return false;
     }
+    const conflict=findPlacementOverlap(schedule,slot.dateKey,slot.minutes,slot.minutes+slotCount*constants.DEFAULT_SLOT_MINUTES,existing?.id||'');
+    if (conflict) { showScheduleModalWarning('This block would overlap '+conflict.programTitle+'.','bad'); return false; }
     const base = {
       id: existing?.id || utils.makeId('placeholder'),
       placementType: 'placeholder',
@@ -6149,6 +6166,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       showScheduleModalWarning('That slot already contains another scheduled block. Remove it first if you intend to replace it with regular programming.', 'bad');
       return false;
     }
+    const conflict=findPlacementOverlap(schedule,slot.dateKey,slot.minutes,slot.minutes+slotCount*constants.DEFAULT_SLOT_MINUTES,existing?.id||'');
+    if (conflict) { showScheduleModalWarning('This block would overlap '+conflict.programTitle+'.','bad'); return false; }
     const base = {
       id: existing?.id || utils.makeId('regular'),
       placementType: 'regular',
@@ -6224,6 +6243,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       return;
     }
     const endMinutes = slot.minutes + (slotCount * constants.DEFAULT_SLOT_MINUTES);
+    const conflict=findPlacementOverlap(schedule,slot.dateKey,slot.minutes,endMinutes,existing?.id||'');
+    if (conflict) { showScheduleModalWarning('This program would overlap '+conflict.programTitle+'. Choose a different time or remove that block first.','bad'); return; }
     const defaultMode = defaultBreakModeForMinutes(slot.minutes);
     const selectedMode = normalizeBreakMode(els.scheduleBreakModeSelect?.value)
       || canonicalScheduleBreakMode(existing || {})
@@ -6316,14 +6337,14 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const startMinutes = Number(state.scheduleView.dayStartMinutes ?? (state.scheduleView.dayStartHour * 60));
     const endMinutes = Number(state.scheduleView.dayEndMinutes ?? (state.scheduleView.dayEndHour * 60));
     if (kind === 'start') {
-      state.scheduleView.dayStartMinutes = Math.max(constants.MIN_VISIBLE_HOUR * 60, Math.min(startMinutes + deltaMinutes, endMinutes - 60));
+      state.scheduleView.dayStartMinutes = Math.max(-60, Math.min(startMinutes + deltaMinutes, endMinutes - 60,1380));
     } else {
-      state.scheduleView.dayEndMinutes = Math.min(constants.MAX_VISIBLE_HOUR * 60, Math.max(endMinutes + deltaMinutes, startMinutes + 60));
+      state.scheduleView.dayEndMinutes = Math.min(1560, Math.max(endMinutes + deltaMinutes, startMinutes + 60));
     }
     state.scheduleView.dayStartHour = Math.floor(state.scheduleView.dayStartMinutes / 60);
     state.scheduleView.dayEndHour = Math.floor(state.scheduleView.dayEndMinutes / 60);
     renderScheduleGrid();
-    if (getActiveSchedule()) void saveActiveScheduleDraft({ silent: true });
+    // The hour controls narrow the view, not the stored fundraiser.
   }
 
   async function movePlacement(placementId, targetDateKey, targetMinutes) {
@@ -6343,7 +6364,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       }
     }
     const slotCount = Math.max(1, Math.ceil(Number(placement.lengthMinutes || 30) / constants.DEFAULT_SLOT_MINUTES));
-    const occupiedTarget = findPlacementForSlot(schedule, `${targetDateKey}|${targetMinutes}`);
+    const occupiedTarget = findPlacementOverlap(schedule,targetDateKey,targetMinutes,targetMinutes+slotCount*constants.DEFAULT_SLOT_MINUTES,placement.id);
     if (occupiedTarget && occupiedTarget.id !== placement.id) {
       setNotice(`Cannot move ${placement.programTitle} onto ${occupiedTarget.programTitle}. Delete the existing target block first with Admin right-click → Delete scheduled block.`, 'warn');
       return;
@@ -6413,6 +6434,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       : Number(derive.runtimeMinutes(row) || clip.lengthMinutes || 30);
     const slotCount = Math.max(1, Math.ceil(Number(lengthMinutes) / constants.DEFAULT_SLOT_MINUTES));
     const endMinutes = slot.minutes + (slotCount * constants.DEFAULT_SLOT_MINUTES);
+    const conflict=findPlacementOverlap(schedule,slot.dateKey,slot.minutes,endMinutes);
+    if (conflict) { showScheduleModalWarning('The copied program would overlap '+conflict.programTitle+'.','bad'); return false; }
     const copiedMode = normalizeBreakMode(clip.breakMode) || (clip.liveBreakFlag ? BREAK_MODES.LIVE : '');
     const copiedModeSource = utils.normalizeText(clip.breakModeSource || '');
     const pastedIsNonPledge = Boolean(regular || (!placeholder && (clip.isNonPledge || row?.__external_source_name)));
@@ -6980,7 +7003,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     if (printBreakMode) meta.push(breakModeLabel(printBreakMode));
     if (placement.breakInfoComplete) meta.push('break info');
     if (placement.transferredToStation) meta.push('schd');
-    if (placementStart < visibleStartMin) meta.unshift('continues');
+    if (placement.continuesFromPrevious) meta.unshift('continued');
+    if (placement.continuesBeyondView) meta.push('continues');
     const classes = [
       'print-placement',
       isPlaceholder ? 'placeholder' : '',
@@ -7012,7 +7036,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       const normalizedMinutes = ((minutes % 1440) + 1440) % 1440;
       const row = timeIndex + 2;
       const isHour = normalizedMinutes % 60 === 0;
-      cells.push(`<div class="print-time-label ${isHour ? 'hour' : ''}" style="grid-column:1;grid-row:${row};">${utils.escapeHtml(utils.minutesToLabel(minutes))}</div>`);
+      cells.push(`<div class="print-time-label ${isHour ? 'hour' : ''}" style="grid-column:1;grid-row:${row};">${utils.escapeHtml((minutes<0?'Prev ':minutes>=1440?'Next ':'')+scheduleCalendarClock(minutes))}</div>`);
       pageDays.forEach((dateKey, dayIndex) => {
         cells.push(`<div class="print-slot ${isHour ? 'hour' : ''} ${isWeekendDateKey(dateKey) ? 'weekend' : ''}" style="grid-column:${dayIndex + 2};grid-row:${row};"></div>`);
       });
@@ -7032,7 +7056,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       <header class="calendar-page-head">
         <div>
           <h1>${utils.escapeHtml(schedule.title || 'Pledge Schedule')}</h1>
-          <div class="calendar-page-subtitle">${utils.escapeHtml(pageRange)} · ${utils.escapeHtml(utils.minutesToLabel(visibleStartMin))} – ${utils.escapeHtml(utils.minutesToLabel(visibleEndMin - constants.DEFAULT_SLOT_MINUTES))}</div>
+          <div class="calendar-page-subtitle">${utils.escapeHtml(pageRange)} · ${utils.escapeHtml((visibleStartMin<0?'Prev ':'')+scheduleCalendarClock(visibleStartMin))} – ${utils.escapeHtml((visibleEndMin>1440?'Next ':'')+scheduleCalendarClock(visibleEndMin - constants.DEFAULT_SLOT_MINUTES))}</div>
         </div>
         <div class="calendar-page-number">Page ${pageNumber} of ${totalPages}</div>
       </header>
@@ -7045,8 +7069,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const windowConfig = getScheduleWindow(state.scheduleView);
     const visibleStartMin = windowConfig.startMinutes;
     const visibleEndMin = windowConfig.endMinutes;
-    const placements = annotatePlacements(schedule).map((placement) => toDisplayPlacement(placement, visibleStartMin));
-    const fundraisingWindows = normalizedFundraisingWindows(schedule).map((window) => toDisplayFundraisingWindow(window, visibleStartMin));
+    const placements = annotatePlacements(schedule).flatMap((placement) => toDisplayPlacement(placement, visibleStartMin, visibleEndMin));
+    const fundraisingWindows = normalizedFundraisingWindows(schedule).flatMap((window) => toDisplayFundraisingWindow(window, visibleStartMin, visibleEndMin));
     const daysPerPage = dayKeys.length <= 9 ? Math.max(1, dayKeys.length) : 7;
     const pages = [];
     for (let index = 0; index < dayKeys.length; index += daysPerPage) pages.push(dayKeys.slice(index, index + daysPerPage));
