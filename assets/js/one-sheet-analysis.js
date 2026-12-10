@@ -1799,10 +1799,10 @@
     (schedules || []).forEach((schedule) => {
       // A future fundraiser has no financial reporting obligation yet.
       if (text(schedule?.startDate || schedule?.start_date) > trackingToday) return;
-      if (!schedule?.reportOnly && !schedule?.onlineTrackedExplicit && Number(schedule?.onlineDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Online tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'online'}});
+      // A zero Online value alone is not a data-health finding.
       if (!schedule?.reportOnly && !schedule?.mailTrackedExplicit && Number(schedule?.mailDollars || 0) === 0) channelTracking.push({title:schedule.title||'Fundraiser',detail:'Mail tracking is not explicitly recorded; $0 cannot distinguish tracked-zero from not tracked.',repair:{type:'channel-tracking',scheduleId:schedule.id,channel:'mail'}});
     });
-    add('channel-tracking', 'Online/Mail tracking state', 'warn', channelTracking.length ? 'Some historical fundraiser records rely on inferred channel tracking state.' : 'Online and Mail tracking checks have passed for fundraisers that have begun. Future fundraisers are excluded.', channelTracking);
+    add('channel-tracking', 'Mail tracking state', 'warn', channelTracking.length ? 'Some fundraiser records rely on inferred Mail tracking state.' : 'Mail tracking checks have passed for fundraisers that have begun. Future fundraisers are excluded. Zero Online amounts do not require review.', channelTracking);
 
     const splitForWeekpart = (weekpart) => (analyses || []).map((analysis) => ({
       ...analysis,
