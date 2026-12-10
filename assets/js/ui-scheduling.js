@@ -1103,7 +1103,7 @@
     const moneyLines = [
       `Broadcast: ${utils.formatMoney(scheduleBroadcastTotal(schedule))}`,
       `Online: ${utils.formatMoney(Number(schedule?.onlineDollars || 0) || 0)}`,
-      `Mail: ${utils.formatMoney(Number(schedule?.mailDollars || 0) || 0)}`,
+      `Mail: ${mailTrackingState(schedule)===false?'N/A':mailTrackingState(schedule)==null?'Pending':utils.formatMoney(Number(schedule?.mailDollars || 0) || 0)}`,
       `Goal: ${utils.formatMoney(Number(schedule?.goalDollars || 0) || 0)}`,
       `Total raised: ${utils.formatMoney(scheduleGrandTotal(schedule))}`
     ].join('\n');
@@ -1992,7 +1992,7 @@
       { label: 'Broadcast $', value: utils.formatMoney(scheduleBroadcastTotal(schedule)) },
       { label: 'Pledges', value: utils.formatCount(schedulePledgesTotal(schedule)) },
       { label: 'Online $', value: utils.formatMoney(Number(schedule.onlineDollars || 0) || 0) },
-      { label: 'Mail $', value: utils.formatMoney(Number(schedule.mailDollars || 0) || 0) },
+      { label: 'Mail $', value: mailTrackingState(schedule)===false?'N/A':mailTrackingState(schedule)==null?'Pending':utils.formatMoney(Number(schedule.mailDollars || 0) || 0) },
       { label: 'Non-Specific $', value: utils.formatMoney(scheduleImportedNonSpecificTotal(schedule)) },
       { label: 'Total Raised $', value: utils.formatMoney(scheduleGrandTotal(schedule)) },
       { label: 'Goal', value: utils.formatMoney(scheduleGoalTotal(schedule)) },
@@ -4485,6 +4485,12 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.fundraiserTitleInput?.focus();
   }
 
+  function mailTrackingState(schedule={}) {
+    const explicit=schedule.mailTracked??schedule.meta?.mailTracked;
+    if(Number(schedule.mailDollars||0)>0)return true;
+    if(explicit!=null)return Boolean(explicit);
+    return schedule.endDate&&schedule.endDate<utils.dateKeyFromDate(new Date())?false:null;
+  }
   function renderScheduleForm() {
     if (!els.scheduleForm) return;
     const editable = canScheduleEdit();
@@ -4492,7 +4498,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.fundraiserStartInput.value = state.scheduleDraft.startDate || '';
     els.fundraiserEndInput.value = state.scheduleDraft.endDate || '';
     if (els.fundraiserOnlineInput) els.fundraiserOnlineInput.value = Number(state.scheduleDraft.onlineDollars || 0) || 0;
-    if (els.fundraiserMailInput) els.fundraiserMailInput.value = Number(state.scheduleDraft.mailDollars || 0) || 0;
+    if (els.fundraiserMailInput) { const tracked=mailTrackingState(getActiveSchedule()||state.scheduleDraft); els.fundraiserMailInput.value=tracked===true?String(Number(state.scheduleDraft.mailDollars||0)||0):''; els.fundraiserMailInput.placeholder=tracked===false?'N/A':'Enter amount'; }
     if (els.fundraiserGoalInput) els.fundraiserGoalInput.value = Number(state.scheduleDraft.goalDollars || 0) || 0;
     const schedule = getActiveSchedule();
     if (schedule) void ensureScheduleImportedTotals(schedule);
@@ -5929,6 +5935,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const nextDayEndMinutes = 1560;
     const nextOnlineDollars = Number(els.fundraiserOnlineInput?.value || 0) || 0;
     const nextMailDollars = Number(els.fundraiserMailInput?.value || 0) || 0;
+    const mailEntered=Boolean(els.fundraiserMailInput?.value?.trim());
     const nextGoalDollars = Number(els.fundraiserGoalInput?.value || 0) || 0;
     const fallbackStartDate = schedule?.startDate || state.scheduleDraft.startDate || '';
     const fallbackEndDate = schedule?.endDate || state.scheduleDraft.endDate || '';
@@ -5962,7 +5969,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const titleChanged = schedule.title !== title;
     const dateRangeChanged = schedule.startDate !== startDate || schedule.endDate !== endDate;
     const windowChanged = Number(schedule.dayStartMinutes) !== nextDayStartMinutes || Number(schedule.dayEndMinutes) !== nextDayEndMinutes;
-    const moneyChanged = Number(schedule.onlineDollars || 0) !== nextOnlineDollars || Number(schedule.mailDollars || 0) !== nextMailDollars || Number(schedule.goalDollars || 0) !== nextGoalDollars;
+    const nextMailTracked=mailEntered?true:(endDate<utils.dateKeyFromDate(new Date())?false:undefined);
+    const trackingChanged=(schedule.mailTracked??schedule.meta?.mailTracked)!==nextMailTracked;
+    const moneyChanged = trackingChanged || Number(schedule.onlineDollars || 0) !== nextOnlineDollars || Number(schedule.mailDollars || 0) !== nextMailDollars || Number(schedule.goalDollars || 0) !== nextGoalDollars;
     if (titleChanged || dateRangeChanged || windowChanged || moneyChanged) recordScheduleUndo(schedule, 'edit fundraiser settings');
     schedule.title = title;
     schedule.startDate = startDate;
@@ -5973,6 +5982,8 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     schedule.dayEndHour = Math.floor(schedule.dayEndMinutes / 60);
     schedule.onlineDollars = nextOnlineDollars;
     schedule.mailDollars = nextMailDollars;
+    schedule.meta={...(schedule.meta||{})};
+    if(nextMailTracked===undefined){delete schedule.mailTracked;delete schedule.meta.mailTracked;}else{schedule.mailTracked=nextMailTracked;schedule.meta.mailTracked=nextMailTracked;}
     schedule.goalDollars = nextGoalDollars;
     state.scheduleDraft.title = title;
     state.scheduleDraft.startDate = startDate;
@@ -6046,6 +6057,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       dayEndHour: constants.DEFAULT_DAY_END_HOUR,
       onlineDollars: Number(els.fundraiserOnlineInput?.value || 0) || 0,
       mailDollars: Number(els.fundraiserMailInput?.value || 0) || 0,
+      meta: els.fundraiserMailInput?.value?.trim()?{mailTracked:true}:endDate<utils.dateKeyFromDate(new Date())?{mailTracked:false}:{},
       goalDollars: Number(els.fundraiserGoalInput?.value || 0) || 0
     });
     state.schedules.unshift(schedule);
