@@ -79,3 +79,7 @@ body.preflight-program-editor-open{overflow:hidden}
 .chart-event-label{font-size:10px!important;font-weight:850;fill:#405662!important}
 .chart-event-leader{stroke:#6d7f88;stroke-width:1.1}
 .chart-event-guide{stroke:#7b8790;stroke-width:1;stroke-dasharray:3 3}
+
+/* Data Health: independent review and passed accordions. */
+.preflight-check-groups{display:grid;gap:10px}.preflight-check-group{border:1px solid #d0dade;border-radius:7px;padding:7px 9px;background:#fff}.preflight-check-group>summary{font-size:1rem;font-weight:800;cursor:pointer;color:#234d65}.preflight-check-group[open]>summary{margin-bottom:8px}.preflight-check-group>.preflight-checks{margin-top:4px}
+@media print{.preflight-check-group{border:0;padding:0}.preflight-check-group>summary{font-size:10pt;margin:6px 0}.preflight-check-group>.preflight-checks{display:grid!important}.preflight-repair-button{display:none!important}}
