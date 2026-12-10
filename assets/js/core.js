@@ -82,12 +82,12 @@ window.PledgeLib = window.PledgeLib || {};
         { name: 'programs_v2', label: 'Programs table' }
       ];
     })(),
-    DEFAULT_DAY_START_HOUR: 7,
-    DEFAULT_DAY_END_HOUR: 31,
-    DEFAULT_DAY_START_MINUTES: 420,
-    DEFAULT_DAY_END_MINUTES: 1830,
-    MIN_VISIBLE_HOUR: 0,
-    MAX_VISIBLE_HOUR: 36,
+    DEFAULT_DAY_START_HOUR: -1,
+    DEFAULT_DAY_END_HOUR: 26,
+    DEFAULT_DAY_START_MINUTES: -60,
+    DEFAULT_DAY_END_MINUTES: 1560,
+    MIN_VISIBLE_HOUR: -1,
+    MAX_VISIBLE_HOUR: 26,
     DEFAULT_SLOT_MINUTES: 30,
     VERSION_MANIFEST: 'version.json',
     VERSION_CHECK_INTERVAL_MS: 10 * 60 * 1000
