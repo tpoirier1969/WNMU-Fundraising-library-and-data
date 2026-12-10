@@ -2305,13 +2305,13 @@
     if(!explicit||explicit!==item.programId||!state.indexes.byId.has(explicit)) return null;
     const candidate=preflightRepairPlacementCandidate(source);
     const p=candidate.placement;
-    if(!p||!p.sourceAiringHash||p.dateKey<schedule.startDate||p.dateKey>schedule.endDate||p.startMinutes<0||p.startMinutes>=1440) return null;
+    if(!p||!p.sourceAiringHash||p.dateKey<schedule.startDate||p.dateKey>schedule.endDate||p.startMinutes<0||p.startMinutes>=1440||p.startMinutes%30!==0) return null;
     const stamp=(date,m)=>Date.parse(date+'T00:00:00Z')+Number(m)*60000;
-    const start=stamp(p.dateKey,p.startMinutes),end=stamp(p.dateKey,p.endMinutes);
+    const start=stamp(p.dateKey,p.startMinutes),end=start+Math.ceil(p.lengthMinutes/30)*30*60000;
     if(!Number.isFinite(start)||!Number.isFinite(end)) return null;
     const conflict=(schedule.placements||[]).some(x=>{
       if(A.text(x.sourceAiringHash)===p.sourceAiringHash)return true;
-      const a=stamp(x.dateKey,Number(x.startMinutes)),z=stamp(x.dateKey,Number(x.endMinutes??(Number(x.startMinutes)+Number(x.lengthMinutes||30))));
+      const a=stamp(x.dateKey,Number(x.startMinutes)),length=Math.max(1,Number(x.lengthMinutes)||Number(x.endMinutes)-Number(x.startMinutes)||30),z=a+Math.ceil(length/30)*30*60000;
       return a<end&&z>start;
     });
     if(conflict)return null;
