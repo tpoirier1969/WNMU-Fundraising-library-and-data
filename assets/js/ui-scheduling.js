@@ -141,7 +141,7 @@
         if (Number.isNaN(historicalDate.getTime()) || historicalDate.getDay() !== targetWeekday) return;
         // importedFromReport also covers authoritative report-day zero results where
         // a scheduled title was omitted from an otherwise populated Allegiance day.
-        const importedKnown = Boolean(placement?.importedFromReport);
+        const importedKnown = Boolean(placement?.importedFromReport) && !isLegacyInferredReportZero(placement);
         const manualKnown = placementHasManualResult(placement);
         if (!(importedKnown || manualKnown)) return;
         const minutes = scheduleAdvisorRuntime(placement,scheduleProgramRowForPlacement(placement))?.minutes;
@@ -176,7 +176,7 @@
 
 
   function scheduleAdvisorKnownDollars(placement = {}) {
-    const importedKnown = Boolean(placement?.importedFromReport);
+    const importedKnown = Boolean(placement?.importedFromReport) && !isLegacyInferredReportZero(placement);
     const manualKnown = placementHasManualResult(placement);
     if (!(importedKnown || manualKnown)) return null;
     const dollars = importedKnown
@@ -1498,57 +1498,61 @@
     return changed;
   }
 
+  // Report-day coverage is not evidence of an individual zero-dollar airing.
+  function isLegacyInferredReportZero(placement = {}) {
+    return Boolean(placement.importedFromReport && !placement.sourceAiringHash && !placement.sourceImportBatchId
+      && !placement.sourceName && placement.sourceLabel === 'Imported report'
+      && Number(placement.importedBroadcastDollars || 0) === 0 && !placementHasManualResult(placement));
+  }
+
+  function importedResultIdentityMatches(placement,row) {
+    const pid=String(placement?.programId||'').trim();
+    const rid=String(row?.manual_match_program_id||row?.program_id||row?.pledge_program_id||'').trim();
+    if (pid && rid) return pid===rid;
+    if (!rid) return false;
+    const title=utils.normalizeLookupKey(placement?.programTitle||'');
+    return Boolean(title && title===utils.normalizeLookupKey(row.matched_library_title||row.program_title||row.title||''));
+  }
+
   function currentImportedEvidenceForPlacement(placement = {}, rows = []) {
     if (!placement || placement.isNonPledge || placementLooksNonSpecific(placement)) return null;
-    const programRows = (Array.isArray(rows) ? rows : []).filter((row) => !importedRowIsNonSpecific(row));
-    if (!programRows.length) return null;
-
-    const sourceHash = utils.normalizeText(placement?.sourceAiringHash || '');
-    if (sourceHash) {
-      const hashRows = programRows.filter((row) => utils.normalizeText(row?.row_hash || '') === sourceHash);
-      if (hashRows.length) {
-        return { kind: 'airing', row: hashRows.reduce((best, row) => choosePreferredImportedRow(best, row)) };
-      }
-    }
-
-    const directMatches = programRows.filter((row) => importedPlacementLooksLikeRow(placement, row));
-    if (directMatches.length) {
-      return { kind: 'airing', row: directMatches.reduce((best, row) => choosePreferredImportedRow(best, row)) };
-    }
-
-    const dateKey = utils.normalizeText(placement?.dateKey || '');
-    const startMinutes = Number(placement?.startMinutes);
-    if (!(dateKey && Number.isFinite(startMinutes))) return null;
-    const slotRows = programRows.filter((row) => importedRowDateKey(row) === dateKey && Number(importedRowStartMinutes(row)) === startMinutes);
-    if (slotRows.length === 1) return { kind: 'airing', row: slotRows[0] };
-    if (slotRows.length > 1) return null;
-
-    const dateHasProgramResults = programRows.some((row) => importedRowDateKey(row) === dateKey);
-    return dateHasProgramResults ? { kind: 'report-day-zero', row: null } : null;
+    const date=utils.normalizeText(placement.dateKey||'');
+    const minutes=Number(placement.startMinutes);
+    if (!date || !Number.isFinite(minutes)) return null;
+    const matches=(rows||[]).filter(row=>!importedRowIsNonSpecific(row)
+      && importedRowDateKey(row)===date && Number(importedRowStartMinutes(row))===minutes
+      && importedResultIdentityMatches(placement,row));
+    if (!matches.length) return null;
+    const hash=utils.normalizeText(placement.sourceAiringHash||'');
+    const exact=hash && matches.find(row=>utils.normalizeText(row.row_hash||'')===hash);
+    if (exact) return {kind:'airing',row:exact};
+    if (matches.length!==1) return null;
+    return {kind:'airing',row:matches[0]};
   }
 
   function reconcileSchedulePlacementResults(schedule = {}, rows = []) {
     if (!Array.isArray(schedule?.placements) || !schedule.placements.length) return false;
-    let changed = false;
-    schedule.placements = schedule.placements.map((placement) => {
-      const evidence = currentImportedEvidenceForPlacement(placement, rows);
-      if (!evidence) return placement;
-      const row = evidence.row || {};
-      const next = {
-        ...placement,
-        importedFromReport: true,
-        importedBroadcastDollars: evidence.kind === 'airing' ? (Number(row?.dollars || 0) || 0) : 0,
-        sourceAiringHash: evidence.kind === 'airing' ? (utils.normalizeText(row?.row_hash || '') || placement?.sourceAiringHash || '') : '',
-        sourceImportBatchId: evidence.kind === 'airing' ? (utils.normalizeText(row?.import_batch_id || '') || placement?.sourceImportBatchId || '') : (placement?.sourceImportBatchId || ''),
-        sourceName: evidence.kind === 'airing' ? (utils.normalizeText(row?.source_file_name || '') || placement?.sourceName || '') : (placement?.sourceName || ''),
-        sourceLabel: placement?.sourceLabel || 'Imported report',
-        manualResultRecorded: false,
-        manualBroadcastDollars: 0,
-        manualPledgeCount: 0,
-        manualResultUpdatedAt: ''
-      };
-      const keys = ['importedFromReport', 'importedBroadcastDollars', 'sourceAiringHash', 'sourceImportBatchId', 'sourceName', 'sourceLabel', 'manualResultRecorded', 'manualBroadcastDollars', 'manualPledgeCount', 'manualResultUpdatedAt'];
-      if (keys.some((key) => next[key] !== placement[key])) changed = true;
+    let changed=false;
+    schedule.placements=schedule.placements.map(placement=>{
+      if (!placement || placement.isNonPledge || placementLooksNonSpecific(placement)) return placement;
+      const evidence=currentImportedEvidenceForPlacement(placement,rows);
+      if (!evidence) {
+        if (isLegacyInferredReportZero(placement) && rows.some(row=>importedRowDateKey(row)===placement.dateKey && !importedRowIsNonSpecific(row))) {
+          changed=true;
+          return {...placement,importedFromReport:false,importedBroadcastDollars:0,sourceLabel:'',resultEvidenceStatus:'missing_report_row'};
+        }
+        return placement;
+      }
+      const row=evidence.row;
+      const next={...placement,importedFromReport:true,
+        importedBroadcastDollars:Number(row.dollars||0)||0,
+        sourceAiringHash:utils.normalizeText(row.row_hash||'')||placement.sourceAiringHash||'',
+        sourceImportBatchId:utils.normalizeText(row.import_batch_id||'')||placement.sourceImportBatchId||'',
+        sourceName:utils.normalizeText(row.source_file_name||'')||placement.sourceName||'',
+        sourceLabel:placement.sourceLabel||'Imported report',resultEvidenceStatus:'confirmed_report_row',
+        manualResultRecorded:false,manualBroadcastDollars:0,manualPledgeCount:0,manualResultUpdatedAt:''};
+      const keys=['importedFromReport','importedBroadcastDollars','sourceAiringHash','sourceImportBatchId','sourceName','sourceLabel','resultEvidenceStatus','manualResultRecorded','manualBroadcastDollars','manualPledgeCount','manualResultUpdatedAt'];
+      if(keys.some(key=>next[key]!==placement[key])) changed=true;
       return next;
     });
     return changed;
@@ -2576,6 +2580,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
 
   function findProgramRowForImportedAiring(row = {}) {
     const lookup = getProgramLookupCache();
+    if (/^(manual_unlinked|unmatched_nola|unmatched|suggested_title)$/.test(String(row.match_method||'')) && !row.program_id && !row.pledge_program_id && !row.manual_match_program_id) return null;
     const candidateIds = [
       row.pledge_program_id,
       row.program_id,
@@ -2692,7 +2697,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const wantedStart = Number.isFinite(prepared?.startMinutes) ? prepared.startMinutes : importedRowStartMinutes(row);
     if (!wantedDate || !Number.isFinite(wantedStart)) return false;
     if (utils.normalizeText(placement?.dateKey) !== utils.normalizeText(wantedDate)) return false;
-    if (Number(placement?.startMinutes || NaN) !== Number(wantedStart)) return false;
+    if (Number(placement?.startMinutes ?? NaN) !== Number(wantedStart)) return false;
     const placementId = String(placement?.programId || '').trim();
     const wantedProgramId = importedPlacementLookupId(row, sourceRow);
     if (placementId && wantedProgramId && placementId === wantedProgramId) return true;
@@ -2738,7 +2743,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
       const slotCollisionIndex = placements.findIndex((item) => {
         if (!item?.importedFromReport) return false;
         return utils.normalizeText(item?.dateKey) === utils.normalizeText(placement?.dateKey)
-          && Number(item?.startMinutes || NaN) === Number(placement?.startMinutes || NaN);
+          && Number(item?.startMinutes ?? NaN) === Number(placement?.startMinutes ?? NaN);
       });
       if (slotCollisionIndex >= 0) {
         const existing = placements[slotCollisionIndex] || {};
