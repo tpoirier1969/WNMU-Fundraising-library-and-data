@@ -2555,8 +2555,9 @@
   function scopedImportHealth(health) {
     if (!importReviewDates) return health;
     const today = A.dateKey(new Date());
-    const checks = health.checks.filter(c=>['unknown-results','unmatched-imported','reviewed-imported'].includes(c.id)).map(c=>{
+    const checks = health.checks.filter(c=>['unknown-results','unmatched-imported','reviewed-imported','schedule-coverage','multiple-fundraiser-ownership'].includes(c.id)).map(c=>{
       const details=(c.details||[]).filter(item=>{
+        if(c.id==='schedule-coverage') return [...importReviewDates].some(date=>date>=item.repair?.startDate&&date<=item.repair?.endDate);
         const date=item.imported?.dateKey||item.repair?.dateKey;
         return importReviewDates.has(date) && (c.id!=='unknown-results'||date<today);
       });
