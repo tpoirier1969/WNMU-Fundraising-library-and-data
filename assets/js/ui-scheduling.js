@@ -1526,6 +1526,7 @@
       importedNonSpecificBroadcastTotalDollars: Number(totals.importedNonSpecificBroadcastTotalDollars || 0) || 0,
       importedPledgesTotal: Number(totals.importedPledgesTotal || 0) || 0,
       reportedBroadcastTotalDollars: Number(totals.reportedBroadcastTotalDollars || 0) || 0,
+      importedAiringCount: Number(totals.importedAiringCount||0),
       importedTotalsHydratedFromAirings: true,
       importedTotalsHydratedAt: new Date().toISOString(),
       importedTotalsHydratedSignature: signature
@@ -1686,7 +1687,8 @@
       importedProgramSpecificBroadcastTotalDollars,
       importedNonSpecificBroadcastTotalDollars,
       importedPledgesTotal,
-      reportedBroadcastTotalDollars
+      reportedBroadcastTotalDollars,
+      importedAiringCount: Array.isArray(rows)?rows.length:0
     };
   }
 
@@ -1726,6 +1728,8 @@
   }
 
   function scheduleBroadcastTotal(schedule = {}) {
+    const aggregate=Number(schedule.meta?.financialEvidence?.broadcastAggregate?.amount);
+    if(Number.isFinite(aggregate)&&Number(schedule.meta?.importedAiringCount||0)===0&&scheduleImportedAiringTotal(schedule)===0)return aggregate;
     const reported = scheduleReportedBroadcastTotal(schedule);
     const importedBase = reported > 0 ? reported : scheduleImportedAiringTotal(schedule);
     return importedBase + scheduleManualBroadcastTotal(schedule);
