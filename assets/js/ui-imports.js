@@ -2414,6 +2414,9 @@
 
   async function updateImportedRowsByHashes(rowHashes = [], payload = {}) {
     const hashes = [...new Set((Array.isArray(rowHashes) ? rowHashes : []).filter(Boolean))];
+    await App.data.assertImportedAiringsDeletable(hashes);
+    const current=await App.data.fetchImportedAirings();
+    if(current.some(row=>hashes.includes(String(row.row_hash||''))&&(Number(row.dollars||0)!==0||Number(row.pledge_count||0)!==0)))throw Error('This selection includes financial results. Correct the match or keep as report-only; no rows were deleted.');
     for (const rowHash of hashes) {
       const response = await App.data.updateImportedAiringByHash(rowHash, payload);
       if (response.error) throw response.error;
