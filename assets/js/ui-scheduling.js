@@ -1394,7 +1394,20 @@
       const snapshot = cloneScheduleForPersistence(schedule);
       if (state.scheduleStoreMode === 'remote' && state.client) {
         try {
-          await App.data.upsertScheduleRemote(snapshot);
+          const saved=await App.data.upsertScheduleRemote(snapshot,options.financialEdit||null);
+          const d=saved.schedule_data;
+          for(const key of ['onlineDollars','mailDollars','goalDollars']) schedule[key]=Number(d[key]||0);
+          schedule.meta={...(schedule.meta||{})};
+          for(const key of ['onlineTracked','mailTracked']){
+            const value=d[key]??d.meta?.[key];
+            if(value==null){delete schedule[key];delete schedule.meta[key];}
+            else{schedule[key]=value;schedule.meta[key]=value;}
+          }
+          for(const key of ['financialRevision','financialEvidence']) schedule.meta[key]=d.meta?.[key];
+          schedule.updatedAt=saved.updated_at;
+          if(state.activeScheduleId===schedule.id){
+            for(const key of ['onlineDollars','mailDollars','goalDollars'])state.scheduleDraft[key]=schedule[key];
+          }
           utils.storageSet(constants.SCHEDULE_STORAGE_KEY, state.schedules);
           state.scheduleSyncMessage = 'Fundraisers sync through Supabase.';
           return true;
@@ -5933,10 +5946,14 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const schedule = getActiveSchedule();
     const nextDayStartMinutes = -60;
     const nextDayEndMinutes = 1560;
-    const nextOnlineDollars = Number(els.fundraiserOnlineInput?.value || 0) || 0;
-    const nextMailDollars = Number(els.fundraiserMailInput?.value || 0) || 0;
+    const field=options.financialField||'';
+    const editOnline=!schedule||field==='online';
+    const editMail=!schedule||field==='mail';
+    const editGoal=!schedule||field==='goal';
+    const nextOnlineDollars=editOnline?Number(els.fundraiserOnlineInput?.value||0)||0:Number(schedule.onlineDollars||0);
+    const nextMailDollars=editMail?Number(els.fundraiserMailInput?.value||0)||0:Number(schedule.mailDollars||0);
     const mailEntered=Boolean(els.fundraiserMailInput?.value?.trim());
-    const nextGoalDollars = Number(els.fundraiserGoalInput?.value || 0) || 0;
+    const nextGoalDollars=editGoal?Number(els.fundraiserGoalInput?.value||0)||0:Number(schedule.goalDollars||0);
     const fallbackStartDate = schedule?.startDate || state.scheduleDraft.startDate || '';
     const fallbackEndDate = schedule?.endDate || state.scheduleDraft.endDate || '';
     const startDate = els.fundraiserStartInput?.value || fallbackStartDate;
@@ -5969,9 +5986,13 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const titleChanged = schedule.title !== title;
     const dateRangeChanged = schedule.startDate !== startDate || schedule.endDate !== endDate;
     const windowChanged = Number(schedule.dayStartMinutes) !== nextDayStartMinutes || Number(schedule.dayEndMinutes) !== nextDayEndMinutes;
-    const nextMailTracked=mailEntered?true:(endDate<utils.dateKeyFromDate(new Date())?false:undefined);
-    const trackingChanged=(schedule.mailTracked??schedule.meta?.mailTracked)!==nextMailTracked;
-    const moneyChanged = trackingChanged || Number(schedule.onlineDollars || 0) !== nextOnlineDollars || Number(schedule.mailDollars || 0) !== nextMailDollars || Number(schedule.goalDollars || 0) !== nextGoalDollars;
+    const nextMailTracked=editMail?(mailEntered?true:(endDate<utils.dateKeyFromDate(new Date())?false:undefined)):(schedule.mailTracked??schedule.meta?.mailTracked);
+    const patch={};
+    if(field==='online'){patch.onlineDollars=nextOnlineDollars;patch.onlineTracked=Boolean(els.fundraiserOnlineInput?.value?.trim());}
+    if(field==='mail'){patch.mailDollars=nextMailDollars;patch.mailTracked=nextMailTracked??null;}
+    if(field==='goal')patch.goalDollars=nextGoalDollars;
+    const moneyChanged=Object.keys(patch).length>0;
+    const financialEdit=moneyChanged?{expectedRevision:Number(schedule.meta?.financialRevision||0),patch}:null;
     if (titleChanged || dateRangeChanged || windowChanged || moneyChanged) recordScheduleUndo(schedule, 'edit fundraiser settings');
     schedule.title = title;
     schedule.startDate = startDate;
@@ -5998,7 +6019,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     const forcePersist = Boolean(options.forcePersist);
     if (!(titleChanged || dateRangeChanged || windowChanged || moneyChanged || forcePersist)) return true;
     try {
-      const remoteSaved = await persistSchedules(schedule, { requireRemote: moneyChanged });
+      const remoteSaved = await persistSchedules(schedule, { requireRemote: moneyChanged, financialEdit });
       if (moneyChanged && !remoteSaved) {
         renderScheduleForm();
         renderHomeDriveSummary();
@@ -6006,6 +6027,7 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
         return false;
       }
     } catch (error) {
+      if(moneyChanged) {try{await loadSchedules();}catch(_reloadError){}}
       renderScheduleForm();
       renderHomeDriveSummary();
       setNotice(`Manual fundraiser dollars were NOT saved to Supabase. ${error.message || ''}`.trim(), 'bad');
@@ -7928,9 +7950,9 @@ function findExistingScheduleForImportedGroup(group = {}, groupFileKeys = groupI
     els.fundraiserTitleInput?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); saveScheduleDraft(); } });
     els.fundraiserStartInput?.addEventListener('change', saveScheduleDraft);
     els.fundraiserEndInput?.addEventListener('change', saveScheduleDraft);
-    els.fundraiserOnlineInput?.addEventListener('change', saveScheduleDraft);
-    els.fundraiserMailInput?.addEventListener('change', saveScheduleDraft);
-    els.fundraiserGoalInput?.addEventListener('change', saveScheduleDraft);
+    els.fundraiserOnlineInput?.addEventListener('change', () => {void saveActiveScheduleDraft({financialField:'online'});});
+    els.fundraiserMailInput?.addEventListener('change', () => {void saveActiveScheduleDraft({financialField:'mail'});});
+    els.fundraiserGoalInput?.addEventListener('change', () => {void saveActiveScheduleDraft({financialField:'goal'});});
     els.scheduleList?.addEventListener('click', (event) => {
       const open = event.target.closest('[data-schedule-id]');
       if (open) {
