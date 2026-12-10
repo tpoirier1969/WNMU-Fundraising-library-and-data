@@ -2336,6 +2336,21 @@
     const data=latest.schedule_data||{}, meta={...(data.meta||{})};
     const reviews={...(meta.preflightAiringReviews||{})};
     let placements=Array.isArray(data.placements)?data.placements:[];
+    // One durable source-level decision for unlinked results. No false library
+    // association is required; both import and Data Health recognize this state.
+    const unlinked=!live.program_id&&!live.pledge_program_id&&!live.manual_match_program_id;
+    if(unlinked&&((action==='regular'||action==='report-only')&&!item.review?.reviewed || action==='undo'&&live.match_method==='approved_unlinked')){
+      const undo=action==='undo';
+      if(!window.confirm(undo?'Reopen this report-only result for review?':'Keep this source result without a pledge library or calendar attribution? Original revenue is retained.'))return;
+      if(undo&&reviews[hash])throw Error('This result also has a saved fundraiser review; reopen that review first in Data Management.');
+      const now=new Date().toISOString();
+      let q=state.client.from('pledge_program_airings_v2').update({match_method:undo?'manual_unlinked':'approved_unlinked',match_reason:undo?'Report-only decision reopened.':action==='regular'?'Confirmed regular programming; original source retained.':'Confirmed report-only; original source retained.',nola_code:null,updated_at:now}).eq('id',live.id).eq('row_hash',hash);
+      q=live.updated_at==null?q.is('updated_at',null):q.eq('updated_at',live.updated_at);
+      const result=await q.select('id');
+      if(result.error)throw result.error;
+      if(result.data?.length!==1)throw Error('The source changed or could not be saved.');
+      closePreflightAiringReview();await loadData();renderPreflightReport();setStatus(undo?'Result reopened.':'Report-only result retained. No financial values changed.');return;
+    }
     if(action==='add'){
       const p=preflightReviewPlacement(item,live,A.normalizeSchedule(latest));
       if(!p)throw Error('No safe, non-overlapping calendar placement can be created. Review the schedule manually.');
@@ -2378,7 +2393,10 @@
     const result=await query.select('id');
     if(result.error)throw result.error;
     if(result.data?.length!==1)throw Error('The source row changed or write access was denied.');
-    closePreflightAiringReview();await loadData();renderPreflightReport();setStatus('Library match corrected. Original report and revenue retained.');
+    closePreflightAiringReview();await loadData();renderPreflightReport();
+    const next=[...preflightReviewItems.values()].find(x=>x.review?.rowHash===live.row_hash&&!x.review?.reviewed&&!x.review?.regular);
+    if(next){openPreflightAiringReview(next);setStatus('Library corrected; complete the airing disposition below. Original report and revenue retained.');}
+    else setStatus('Library match corrected. Original report and revenue retained. Review any remaining related calendar findings.');
   }
 
   function openPreflightAiringReview(item) {
