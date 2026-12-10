@@ -1741,12 +1741,20 @@
     }
   }
 
+  // Explicit per-airing report-only disposition; never a title-wide alias.
+  function reportOnlyEvidenceKey(row={}) {
+    return JSON.stringify([importNaturalKey(row),utils.normalizeLookupKey(row.imported_program_title||row.title||''),Number(row.dollars??row.contribution_amount??0),Number(row.pledge_count||0),Number(row.program_minutes||0)]);
+  }
+  async function fetchApprovedReportOnlyRows() {
+    const rows=await fetchAllRows(constants.AIRINGS_TABLE);
+    return rows.filter(row=>row.match_method==='approved_unlinked'&&!row.program_id&&!row.pledge_program_id&&!row.manual_match_program_id);
+  }
   async function fetchUnlinkedImportedAirings() {
     const rows = await fetchAllRows(constants.AIRINGS_TABLE);
     return (rows || []).filter((row) => {
       const hasProgram = String(row?.program_id || row?.pledge_program_id || '').trim();
       const isNonSpecific = utils.isNonSpecificRow(row);
-      return !hasProgram && !isNonSpecific;
+      return !hasProgram && !isNonSpecific && row.match_method!=='approved_unlinked';
     });
   }
 
@@ -1903,9 +1911,10 @@
 
     (airingsRows || []).forEach((row) => {
       const rowHash = String(row?.row_hash || '');
-      if (rowHash && existingHashes.has(rowHash)) return;
       const naturalKey = importNaturalKey(row);
       const existing = naturalKey ? existingNaturalKeyRows.get(naturalKey) : null;
+      const explicitDecision=row.match_method==='approved_unlinked'||row.match_method==='manual_library';
+      if (rowHash && existingHashes.has(rowHash) && !(explicitDecision&&existing&&existing.match_method!==row.match_method)) return;
       if (existing?.id) {
         updateRows.push({ id: existing.id, row, existing });
         return;
@@ -1924,7 +1933,9 @@
       // A later cumulative report can revise the financial values, but must
       // not silently undo a reviewed identity for the same source airing.
       const reviewed=entry.existing||{};
-      if (['manual_library','schedule_verified','manual_unlinked'].includes(String(reviewed.match_method||''))
+      if (reviewed.match_method==='approved_unlinked' && entry.row.match_method!=='manual_library' && reportOnlyEvidenceKey(reviewed)===reportOnlyEvidenceKey(entry.row)) {
+        Object.assign(updateRow,{program_id:null,pledge_program_id:null,manual_match_program_id:null,matched_library_title:null,nola_code:null,match_method:'approved_unlinked',match_reason:reviewed.match_reason,title:reviewed.title,program_title:reviewed.program_title,is_manual_match:false,title_mismatch_flag:false});
+      } else if (entry.row.match_method!=='approved_unlinked' && ['manual_library','schedule_verified','manual_unlinked'].includes(String(reviewed.match_method||''))
           && utils.normalizeLookupKey(reviewed.imported_program_title||'')===utils.normalizeLookupKey(entry.row.imported_program_title||'')) {
         for (const field of ['program_id','pledge_program_id','manual_match_program_id','title','program_title','matched_library_title','nola_code','match_method','match_reason','title_mismatch_flag','manual_match_label','is_manual_match','matched_at']) {
           if (Object.prototype.hasOwnProperty.call(reviewed,field)) updateRow[field]=reviewed[field];
@@ -1981,6 +1992,9 @@
     canonicalizeImportedAirings,
     fetchImportedMatchMemoryRows,
     fetchUnlinkedImportedAirings,
+    fetchApprovedReportOnlyRows,
+    reportOnlyEvidenceKey,
+    importNaturalKey,
     updateImportedAiringByHash,
     deleteImportedAiringByHash,
     probeImportTables,
