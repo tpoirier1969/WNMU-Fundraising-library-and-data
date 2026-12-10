@@ -2361,7 +2361,7 @@
 
   async function correctPreflightLibraryMatch(item,selectedId) {
     const source=preflightReviewSource(item),library=state.indexes.byId.get(String(selectedId));
-    if(!source||!library||!source.row_hash||!source.id)throw Error('Choose a valid library record for a unique imported row.');
+    if(!source||!library||!source.row_hash||!source.id||Number(source.__source_row_count||1)>1)throw Error('Choose a valid library record for a unique imported row. Aggregated source observations must be reviewed in Data Management.');
     const {data:rows,error}=await state.client.from('pledge_program_airings_v2').select('*').eq('row_hash',source.row_hash);
     if(error)throw error;
     if(rows?.length!==1)throw Error('The source row is missing or duplicated. Refresh Preflight.');
@@ -2510,6 +2510,9 @@
     $('#report-controls').innerHTML = `<div class="report-control-row"><div class="historical-control-copy"><strong>Full historical dataset</strong><span>Preflight uses the same saved schedules, imported pledge results, and Program Library records as the reports.</span></div><button type="button" class="report-button" id="preflight-refresh">Refresh checks</button><button type="button" class="report-button" id="report-print">Print preflight</button></div>`;
     $('#report-print')?.addEventListener('click', () => window.print());
     $('#preflight-refresh')?.addEventListener('click',async()=>{try{await loadData();renderPreflightReport();}catch(error){setStatus(error.message||String(error),'warn');}});
+    let printGroups=[];
+    window.addEventListener('beforeprint',()=>{printGroups=[...document.querySelectorAll('[data-preflight-group]')].map(node=>({node,open:node.open}));printGroups.forEach(({node})=>node.open=true);});
+    window.addEventListener('afterprint',()=>{printGroups.forEach(({node,open})=>node.open=open);printGroups=[];});
   }
 
   function preflightCheckMarkup(check) {
